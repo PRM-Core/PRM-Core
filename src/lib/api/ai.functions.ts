@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireUser } from "./require-user";
+import { allowReporter, requireUser } from "./require-user";
 import { z } from "zod";
 import { t } from "@/lib/i18n";
 import { aiMode, localEndpoint } from "../ai/boundary.server";
@@ -72,4 +72,30 @@ export const saveDailyCallLimitFn = createServerFn({ method: "POST" })
     const { saveDailyCallLimit } = await import("../ai/settings.server");
     await saveDailyCallLimit(data.limit);
     return { ok: true as const };
+  });
+
+export interface ModelQueueView {
+  /** "off" when this installation runs without a model. */
+  mode: "local" | "off";
+  running: number;
+  waiting: number;
+  /** The caller's place in line (1 = next); null when not waiting. */
+  position: number | null;
+  /** The caller's own question is being answered now. */
+  answering: boolean;
+}
+
+/**
+ * Where the caller's model request stands — polled by a screen while it
+ * waits for an answer, so a busy model reads as "queued, second in line"
+ * rather than a spinner that never says why.
+ */
+export const getModelQueueStatus = createServerFn({ method: "GET" })
+  .middleware([allowReporter])
+  .handler(async ({ context }): Promise<ModelQueueView> => {
+    const { queueStatus } = await import("../ai/model-queue.server");
+    return {
+      mode: aiMode() === "off" ? "off" : "local",
+      ...queueStatus(context.user.id),
+    };
   });

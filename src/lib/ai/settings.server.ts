@@ -126,7 +126,7 @@ export async function getAiConfig(): Promise<ResolvedAiConfig> {
   const { model } = await activeLocalModel();
   if (mode === "local")
     return {
-      provider: await withVisitorBudget(withRedaction(localProvider)),
+      provider: await withQueue(await withVisitorBudget(withRedaction(localProvider))),
       providerId: "local",
       model,
       dailyLimitUsd,
@@ -155,6 +155,45 @@ async function withVisitorBudget(provider: AiProvider): Promise<AiProvider> {
     },
   };
 }
+
+/**
+ * Every completion waits for its turn in the one model queue
+ * (`model-queue.server.ts`): a person's request ahead of the engine's own
+ * work, a few at a time, never forever. On a public demo a model that does
+ * not answer is said so politely — the visitor needs to know the agent is
+ * away, not which socket refused.
+ */
+async function withQueue(provider: AiProvider): Promise<AiProvider> {
+  const { withModelSlot } = await import("./model-queue.server");
+  const { currentRequester } = await import("../demo/visitor-context.server");
+  const { isDemoMode } = await import("../demo/mode.server");
+  const who = currentRequester();
+  return {
+    id: provider.id,
+    supportsWebSearch: provider.supportsWebSearch,
+    complete: (input: AiCompleteInput) =>
+      withModelSlot({ userId: who?.userId ?? null, live: !!who }, () =>
+        provider.complete(input),
+      ).catch((err: unknown) => {
+        if (isDemoMode() && err instanceof AiProviderError && UNREACHABLE.test(err.message)) {
+          console.error("[ai] model unreachable:", err.message);
+          throw new AiProviderError(
+            t(
+              "PRM_Agent jest chwilowo niedostępny — model językowy nie odpowiada. Spróbuj ponownie za chwilę; reszta demo działa bez przerwy.",
+            ),
+            provider.id,
+          );
+        }
+        if (err instanceof Error && err.name === "ModelBusyError")
+          throw new AiProviderError(err.message, provider.id);
+        throw err;
+      }),
+  };
+}
+
+/** The transport's own words for "no answer" — connection refused, timed out, aborted, dropped. */
+const UNREACHABLE =
+  /Brak połączenia|No connection|ECONNREFUSED|timed? ?out|aborted|socket|fetch failed|odrzucił zapytanie|rejected the request|nie odpowiedział|did not answer/i;
 
 /**
  * Whether the provider is usable. In `off` mode it reports true: nothing is

@@ -3,8 +3,8 @@ import process from "node:process";
 import { t } from "@/lib/i18n";
 
 /**
- * Which demo visitor the current request runs for, and how many model calls
- * that visitor has made.
+ * Which signed-in user — and whether a public demo's visitor — the current
+ * request runs for, and how many model calls each visitor has made.
  *
  * Visitors of a public demo are anonymous, and each click on "summarise",
  * "suggest a reply" or a Copilot question runs a model on hardware the demo's
@@ -21,29 +21,47 @@ import { t } from "@/lib/i18n";
  * database write.
  */
 
-interface VisitorStore {
+interface RequesterStore {
   userId: string;
+  /** A visitor of the public demo (role `demo`), with a model budget. */
+  visitor: boolean;
 }
 
 const KEY = Symbol.for("prm.demo.visitor");
 
 interface State {
-  als: AsyncLocalStorage<VisitorStore>;
+  als: AsyncLocalStorage<RequesterStore>;
   calls: Map<string, number>;
 }
 
 function state(): State {
   const g = globalThis as unknown as Record<symbol, State | undefined>;
-  g[KEY] ??= { als: new AsyncLocalStorage<VisitorStore>(), calls: new Map() };
+  g[KEY] ??= { als: new AsyncLocalStorage<RequesterStore>(), calls: new Map() };
   return g[KEY]!;
 }
 
-export function runAsVisitor<T>(userId: string, fn: () => T): T {
-  return state().als.run({ userId }, fn);
+/**
+ * Runs a server function as the signed-in user it serves — set by both gates
+ * in `require-user.ts` for everybody. The model queue (`ai/model-queue.server.ts`)
+ * puts such calls, a person waiting on a screen, ahead of the engine's own.
+ */
+export function runAsRequester<T>(userId: string, visitor: boolean, fn: () => T): T {
+  return state().als.run({ userId, visitor }, fn);
 }
 
-export function currentVisitor(): VisitorStore | undefined {
+export function runAsVisitor<T>(userId: string, fn: () => T): T {
+  return runAsRequester(userId, true, fn);
+}
+
+/** The signed-in user this request serves; undefined for the engine's own work. */
+export function currentRequester(): RequesterStore | undefined {
   return state().als.getStore();
+}
+
+/** The public demo's visitor this request serves, if it is one. */
+export function currentVisitor(): RequesterStore | undefined {
+  const store = state().als.getStore();
+  return store?.visitor ? store : undefined;
 }
 
 /** Model calls a visitor may make; `PRM_DEMO_AI_CALLS_PER_VISITOR`, 20 by default (0 = none). */

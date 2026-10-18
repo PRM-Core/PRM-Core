@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ModelQueueNotice } from "@/components/ModelQueueNotice";
 import { Loader2, Send, Sparkles, Users as UsersIcon, AlertTriangle, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -181,6 +182,7 @@ export function SegmentAssistant({
             <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t(" myślę…")}
           </div>
         )}
+        <ModelQueueNotice pending={busy} />
         {error && (
           <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
             {error}

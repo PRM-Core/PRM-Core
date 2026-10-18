@@ -1,3 +1,4 @@
+import { ModelQueueNotice } from "@/components/ModelQueueNotice";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -288,6 +289,7 @@ function CopilotPage() {
                 </div>
               </div>
             )}
+            <ModelQueueNotice pending={busy} />
             <div ref={bottomRef} />
           </CardContent>
           <div className="p-3 border-t border-border/60">

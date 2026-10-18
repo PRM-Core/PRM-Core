@@ -419,7 +419,7 @@ async function writeSummary(
 export interface CachedSummary {
   text: string;
   createdAt: number;
-  source: "card" | "background";
+  source: "card" | "background" | "example";
   /** The facts changed since it was written (or the model, or the prompt). */
   stale: boolean;
 }

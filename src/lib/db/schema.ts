@@ -1930,8 +1930,12 @@ export const contactSummaries = sqliteTable("contact_summaries", {
   text: text("text").notNull(),
   fingerprint: text("fingerprint").notNull(),
   model: text("model").notNull().default(""),
-  /** `card` — someone asked on the card; `background` — written ahead of a visit. */
-  source: text("source").notNull().default("card").$type<"card" | "background">(),
+  /**
+   * `card` — someone asked on the card; `background` — written ahead of a
+   * visit; `example` — a public demo's prepared example, composed from the
+   * facts without a model and labelled so on the card.
+   */
+  source: text("source").notNull().default("card").$type<"card" | "background" | "example">(),
   tokensIn: integer("tokens_in"),
   tokensOut: integer("tokens_out"),
   createdAt: integer("created_at").notNull(),

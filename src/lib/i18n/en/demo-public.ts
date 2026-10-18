@@ -118,4 +118,13 @@ export const demoPublic: Record<string, string> = {
   zgoda: "consent",
   "{firstName}, dane są symulowane — klikaj śmiało.":
     "{firstName}, the data is simulated — click away.",
+  "PRM_Agent ma teraz dużo pytań naraz i Twoje nie doczekało się kolejki. Spróbuj ponownie za minutę — reszta systemu działa bez przerwy.":
+    "PRM_Agent has many questions at once right now and yours did not get its turn. Try again in a minute — the rest of the system keeps working.",
+  "PRM_Agent jest chwilowo niedostępny — model językowy nie odpowiada. Spróbuj ponownie za chwilę; reszta demo działa bez przerwy.":
+    "PRM_Agent is unavailable for a moment — the language model is not answering. Try again shortly; the rest of the demo keeps working.",
+  "PRM_Agent odpowiada teraz innym — Twoje pytanie czeka w kolejce ({position}. miejsce). Odpowiedź pojawi się tu sama.":
+    "PRM_Agent is answering others right now — your question is queued (position {position}). The answer will appear here by itself.",
+  "PRM_Agent pisze odpowiedź…": "PRM_Agent is writing the answer…",
+  "Przykład przygotowany dla demo z danych pacjenta, bez modelu. „Podsumuj ponownie” uruchamia PRM_Agenta naprawdę.":
+    "An example prepared for the demo from the patient's data, without a model. “Summarise again” runs PRM_Agent for real.",
 };

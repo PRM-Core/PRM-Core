@@ -69,6 +69,7 @@ import { TagInput } from "@/components/content-builder/TagInput";
 import { SegmentPicker } from "@/components/segments/SegmentPicker";
 import { toast } from "sonner";
 import { activities, type ActivityType } from "@/lib/mock-data";
+import { ModelQueueNotice } from "@/components/ModelQueueNotice";
 import { formatActivityDate, newestFirst } from "@/lib/activity-date";
 import { getSmsActivityForContact, type SmsActivityItem } from "@/lib/api/phone-contacts.functions";
 import { getContactRuns, type ContactRunView } from "@/lib/api/engine.functions";
@@ -422,7 +423,7 @@ function ContactDetail() {
   const [agentSummaryMeta, setAgentSummaryMeta] = useState<{
     createdAt: number;
     stale: boolean;
-    source: "card" | "background";
+    source: "card" | "background" | "example";
   } | null>(null);
   useEffect(() => {
     if (!contact) return;
@@ -1731,13 +1732,17 @@ function ContactDetail() {
             <CardContent className="space-y-4">
               {agentSummaryMeta && agentTurns.length > 0 && (
                 <p className="text-xs text-muted-foreground">
-                  {agentSummaryMeta.source === "background"
-                    ? tr("Podsumowanie przygotowane przed wizytą, {date}.", {
-                        date: formatActivityDate(agentSummaryMeta.createdAt),
-                      })
-                    : tr("Podsumowanie z {date}.", {
-                        date: formatActivityDate(agentSummaryMeta.createdAt),
-                      })}
+                  {agentSummaryMeta.source === "example"
+                    ? tr(
+                        "Przykład przygotowany dla demo z danych pacjenta, bez modelu. „Podsumuj ponownie” uruchamia PRM_Agenta naprawdę.",
+                      )
+                    : agentSummaryMeta.source === "background"
+                      ? tr("Podsumowanie przygotowane przed wizytą, {date}.", {
+                          date: formatActivityDate(agentSummaryMeta.createdAt),
+                        })
+                      : tr("Podsumowanie z {date}.", {
+                          date: formatActivityDate(agentSummaryMeta.createdAt),
+                        })}
                   {agentSummaryMeta.stale && (
                     <span className="text-amber-600">
                       {" "}
@@ -1786,6 +1791,7 @@ function ContactDetail() {
                   </div>
                 )}
               </div>
+              <ModelQueueNotice pending={agentBusy} />
 
               <div className="flex gap-2">
                 <Input

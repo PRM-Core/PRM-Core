@@ -45,10 +45,7 @@ export const requireUser = createMiddleware({ type: "function" }).server(
     if (isReadOnlyRole(user.role)) {
       throw new Error(t("To konto ma dostęp wyłącznie do podglądu."));
     }
-    if (isDemoVisitorRole(user.role))
-      return asVisitor(user.id, serverFnMeta, () => next({ context: { user } }));
-
-    return next({ context: { user } });
+    return asRequester(user, serverFnMeta, () => next({ context: { user } }));
   },
 );
 
@@ -68,30 +65,30 @@ export const allowReporter = createMiddleware({ type: "function" }).server(
     if (!user) {
       throw redirect({ to: "/login" });
     }
-    if (isDemoVisitorRole(user.role))
-      return asVisitor(user.id, serverFnMeta, () => next({ context: { user } }));
-    return next({ context: { user } });
+    return asRequester(user, serverFnMeta, () => next({ context: { user } }));
   },
 );
 
 /**
- * The public demo's visitor (role `demo`), in both gates: the function must
- * be open to visitors (`visitor-policy.ts` — closed unless listed), and it
- * runs as this visitor, so model calls count against the visitor's budget
- * (`demo/visitor-context.server.ts`).
+ * The function runs as the signed-in user, so its model calls queue as a
+ * person's (`ai/model-queue.server.ts`). A public demo's visitor (role
+ * `demo`) passes one more check: the function must be open to visitors
+ * (`visitor-policy.ts` — closed unless listed), and its model calls count
+ * against the visitor's budget (`demo/visitor-context.server.ts`).
  */
-async function asVisitor<T>(
-  userId: string,
+async function asRequester<T>(
+  user: { id: string; role: string },
   meta: { name?: string; filename?: string } | undefined,
   run: () => T,
 ): Promise<Awaited<T>> {
-  if (!visitorMayCall(meta)) {
+  const visitor = isDemoVisitorRole(user.role);
+  if (visitor && !visitorMayCall(meta)) {
     throw new Error(
       t(
         "W publicznym demo ta część jest zamknięta: konta, klucze integracji, ustawienia bezpieczeństwa, eksport i ustawienia, które przetrwałyby nocny reset.",
       ),
     );
   }
-  const { runAsVisitor } = await import("@/lib/demo/visitor-context.server");
-  return await runAsVisitor(userId, run);
+  const { runAsRequester } = await import("@/lib/demo/visitor-context.server");
+  return await runAsRequester(user.id, visitor, run);
 }
