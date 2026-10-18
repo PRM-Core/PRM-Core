@@ -58,10 +58,15 @@ const SESSION_SLIDING = false;
 
 export type SafeUser = Omit<User, "passwordHash">;
 
-export async function createSession(userId: string): Promise<void> {
+/**
+ * `ttlMs` is for the public demo's visitor accounts only (`demo/leads.server.ts`):
+ * they enter from a form, without a password to type again, so the session
+ * lasts as long as the account itself. Every other sign-in gets the TTL above.
+ */
+export async function createSession(userId: string, ttlMs = SESSION_TTL_MS): Promise<void> {
   const db = getDb();
   const token = randomBytes(32).toString("hex");
-  const expiresAt = Date.now() + SESSION_TTL_MS;
+  const expiresAt = Date.now() + ttlMs;
   await db.insert(sessions).values({ id: token, userId, expiresAt });
   await syncLocaleAtSignIn(userId);
   setCookie(SESSION_COOKIE, token, {
@@ -69,7 +74,7 @@ export async function createSession(userId: string): Promise<void> {
     path: "/",
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
-    maxAge: SESSION_TTL_MS / 1000,
+    maxAge: ttlMs / 1000,
   });
 }
 

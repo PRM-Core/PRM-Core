@@ -17,6 +17,7 @@ const ACTIONS: Record<string, string> = localized(() => ({
   "user.password_reset": t("reset hasła"),
   "user.phone_set": t("zmiana numeru do kodów"),
   "contacts.exported": t("eksport kontaktów"),
+  "demo_leads.exported": t("eksport leadów z demo"),
   "document.downloaded": t("pobranie dokumentu pacjenta"),
   "document.uploaded": t("dodanie dokumentu pacjenta"),
   "document.removed": t("usunięcie dokumentu pacjenta"),

@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { eq, like, sql } from "drizzle-orm";
+import { eq, isNull, like, sql } from "drizzle-orm";
 import { getDb } from "../db/client.server";
 import {
   appSettings,
   automations,
+  contactFieldDefs,
   contactVisits,
   contacts,
   contentItems,
+  doctors,
   emailEvents,
   emailSenders,
   emailSends,
@@ -19,8 +21,7 @@ import {
   smsSenders,
   smsSends,
 } from "../db/schema";
-import type { AutomationEdge, AutomationGraph, AutomationNode } from "../automation-flow";
-import { makeBlock, type BuilderKind, type ContentItem } from "../content-builder";
+import { makeBlock, type ContentItem } from "../content-builder";
 import { renderContentItem } from "../content/content-items.server";
 import { saveSnapshot } from "../engine/snapshots.server";
 import { markThreadRead, recordInboundMessage, recordOutboundMessage } from "../inbox/inbox.server";
@@ -28,15 +29,33 @@ import { warsawDay, warsawWallClockToIso } from "../visits/warsaw-time";
 import { logStep } from "../engine/log.server";
 import { ensureDemoOutbox } from "./outbox.server";
 import {
+  DEMO_BOOKING_SYSTEM_NAME,
   DEMO_DOCTORS,
+  DEMO_DOCTOR_SYSTEM_IDS,
   DEMO_SERVICES,
   DEMO_SITES,
   LEAD_SOURCES,
   PATIENT_REPLIES,
   pickOne,
+  pickService,
   rng,
+  serviceByTitle,
   syntheticPerson,
+  type DemoService,
 } from "./synthetic";
+import {
+  ABANDONED_TAG,
+  DEMO_SEGMENTS,
+  DEMO_TEMPLATES,
+  LEAD_48H_TAG,
+  NEW_PATIENT_TAG,
+  NPS_FIELD,
+  VIP_TAG,
+  demoAutomations,
+  merge,
+  type DemoTemplate,
+} from "./scenarios";
+import { seedHistory } from "./history.server";
 import { t } from "@/lib/i18n";
 
 /**
@@ -85,6 +104,9 @@ const KEEP_TABLES = new Set([
   "app_settings",
   "integration_credentials",
   "audit_log",
+  // The public demo's leads: prospective clients, the one real data a demo
+  // holds. Checked again after every wipe — see DURABLE_TABLES.
+  "demo_leads",
   "engine_settings",
   "ai_settings",
   "lead_webhook_settings",
@@ -104,6 +126,13 @@ const KEEP_TABLES = new Set([
   "feed_rows",
   "treatment_plans",
 ]);
+
+/**
+ * Tables the reset must never empty, whatever happens to `KEEP_TABLES` in a
+ * later edit: the wipe refuses to run if one of them is not kept, and
+ * `resetDemo` checks after the wipe that the leads are all still there.
+ */
+export const DURABLE_TABLES = ["demo_leads", "users", "sessions", "audit_log"] as const;
 
 export class DemoResetRefused extends Error {
   constructor(message: string) {
@@ -156,8 +185,17 @@ export async function nextPersonNumber(): Promise<number> {
   return n;
 }
 
+async function countRows(table: string): Promise<number> {
+  const row = (await getDb().get(
+    sql.raw(`SELECT count(*) AS n FROM "${table.replace(/"/g, '""')}"`),
+  )) as { n: number } | undefined;
+  return Number(row?.n ?? 0);
+}
+
 async function wipe(): Promise<void> {
   const db = getDb();
+  const lost = DURABLE_TABLES.filter((name) => !KEEP_TABLES.has(name));
+  if (lost.length > 0) throw new Error(`demo reset: would empty ${lost.join(", ")}`);
   await ensureDemoOutbox();
   const rows = (await db.all(
     sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
@@ -218,82 +256,73 @@ async function seedSettings(now: number): Promise<void> {
     isDefault: 1,
     createdAt: now,
   });
-  // Any hour, no limits: a demo visited at 22:00 must still show messages going out.
+  // A clinic's settings, so the window and the cap are seen working: marketing
+  // waits for 7:00 (reminders and no-show messages are marked to go at any
+  // hour), and nobody gets more than two marketing messages a week — the
+  // engine log says whom the cap held back.
   const engine = await db.select().from(engineSettings).get();
   const patch = {
     enabled: 1,
-    sendFrom: "",
-    sendTo: "",
+    sendFrom: SEND_WINDOW.from,
+    sendTo: SEND_WINDOW.to,
     perHourLimit: null,
     perDayLimit: null,
-    marketingPerWeek: null,
+    marketingPerWeek: MARKETING_PER_WEEK,
     updatedAt: stamp,
   };
   if (engine) await db.update(engineSettings).set(patch).where(eq(engineSettings.id, engine.id));
   else await db.insert(engineSettings).values(patch);
+
+  // Unit prices, so the finance view shows what communication cost.
+  await setSetting("cost.sms_part_grosze", "9");
+  await setSetting("cost.email_per_1000_grosze", "250");
+
+  // The survey's score lands in a contact field the NPS automation branches on.
+  await db
+    .insert(contactFieldDefs)
+    .values({
+      key: NPS_FIELD,
+      label: "Ocena NPS (0–10)",
+      type: "number",
+      hint: "Wpisywana przez ankietę po wizycie.",
+      sortOrder: 900,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing();
+
+  // The doctors as the booking system knows them — the Lekarze screen and
+  // visits synced from the system are named from this table.
+  for (const [i, name] of DEMO_DOCTORS.entries()) {
+    const services = DEMO_SERVICES.filter((s) => s.doctors.includes(i));
+    const specialization = services[0]?.specialization ?? "";
+    await db.insert(doctors).values({
+      id: `demo-doctor-${i + 1}`,
+      systemId: DEMO_DOCTOR_SYSTEM_IDS[i],
+      name,
+      specialization,
+      specKey: specialization.toLowerCase(),
+      services: services.map((s) => ({ id: s.systemId, name: s.title })),
+      bookingUrl: "https://example.test/rezerwacja",
+      active: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
 }
+
+export const SEND_WINDOW = { from: "07:00", to: "21:00" } as const;
+export const MARKETING_PER_WEEK = 2;
 
 // ── templates and automations ──────────────────────────────────────────────
 
-const merge = (field: string, label: string) =>
-  `<span class="pf-merge" data-field="${field}">${label}</span>`;
-
 const FOOTER = `<p style="font-size:12px;color:#6b7280">Przychodnia Demo · dane symulowane, wiadomość nie została wysłana. ${merge("unsubscribeLink", "Wypisz się")}</p>`;
 
-interface DemoTemplate {
-  kind: BuilderKind;
-  name: string;
-  heading?: string;
-  text?: string;
-  button?: string;
-  sms?: string;
-}
+export { DEMO_TEMPLATES, demoAutomations };
 
-export const DEMO_TEMPLATES: DemoTemplate[] = [
-  {
-    kind: "email",
-    name: "Powitanie leada",
-    heading: "Dzień dobry!",
-    text: `<p>Dzień dobry ${merge("firstName", "Imię")}, dziękujemy za zainteresowanie. Pierwszą konsultację umówisz online w dwie minuty — albo odpisz na tę wiadomość, a oddzwonimy.</p>`,
-    button: "Umów konsultację",
-  },
-  {
-    kind: "email",
-    name: "Ankieta po wizycie",
-    heading: "Jak oceniasz wizytę?",
-    text: `<p>${merge("firstName", "Imię")}, dziękujemy za wizytę. Jedno kliknięcie — i wiemy, co poprawić.</p>`,
-    button: "Oceń wizytę",
-  },
-  {
-    kind: "email",
-    name: "Odwołana wizyta — nowy termin",
-    heading: "Wizyta odwołana",
-    text: `<p>${merge("firstName", "Imię")}, Twoja wizyta została odwołana. Wybierz nowy termin — wolne miejsca są już w tym tygodniu.</p>`,
-    button: "Wybierz nowy termin",
-  },
-  {
-    kind: "email",
-    name: "Zaproszenie na kontrolę",
-    heading: "Minął rok od wizyty",
-    text: `<p>${merge("firstName", "Imię")}, minął rok od ostatniej wizyty. Zapraszamy na kontrolę.</p>`,
-    button: "Umów kontrolę",
-  },
-  {
-    kind: "sms",
-    name: "Potwierdzenie wizyty (SMS)",
-    sms: "Dzień dobry {{firstName}}, potwierdzamy rezerwację wizyty w Przychodni Demo. Odpisz TAK, jeśli będziesz.",
-  },
-  {
-    kind: "sms",
-    name: "Zaproszenie na konsultację (SMS)",
-    sms: "{{firstName}}, nie udało się nam porozmawiać — pierwsza konsultacja w Przychodni Demo czeka. Odpisz, oddzwonimy.",
-  },
-  {
-    kind: "sms",
-    name: "Nieobecność (SMS)",
-    sms: "{{firstName}}, nie widzieliśmy się dziś na wizycie. Odpisz, a znajdziemy nowy termin.",
-  },
-];
+/** The content item id of a template — e-mail sends carry it, so opens are counted per message. */
+export const templateId = (name: string): string =>
+  `demo-tpl-${DEMO_TEMPLATES.findIndex((x) => x.name === name) + 1}`;
 
 function templateItem(tpl: DemoTemplate, i: number, now: number): ContentItem {
   const id = `demo-tpl-${i + 1}`;
@@ -362,109 +391,6 @@ async function seedTemplates(now: number): Promise<void> {
   }
 }
 
-let nodeSeq = 0;
-const nid = (p: string) => `${p}-demo-${++nodeSeq}`;
-
-function node(kind: AutomationNode["kind"], extra: Partial<AutomationNode>): AutomationNode {
-  return { id: nid(kind), kind, position: { x: 40 + nodeSeq * 260, y: 160 }, ...extra };
-}
-
-function edge(source: AutomationNode, target: AutomationNode, handle = "out"): AutomationEdge {
-  return { id: nid("edge"), source: source.id, target: target.id, sourceHandle: handle };
-}
-
-/** A straight line: each node to the next through its single output. */
-function chain(...nodes: AutomationNode[]): AutomationGraph {
-  return { nodes, edges: nodes.slice(1).map((n, i) => edge(nodes[i], n)) };
-}
-
-const trigger = (key: string, config: Record<string, string> = {}) =>
-  node("trigger", { key, config });
-const action = (key: string, config: Record<string, string> = {}) =>
-  node("action", { key, config });
-
-export function demoAutomations(): {
-  id: string;
-  name: string;
-  active: boolean;
-  flow: AutomationGraph;
-}[] {
-  nodeSeq = 0;
-  // Lead welcome: e-mail, then wait for a click; no click in 20 minutes → SMS.
-  const welcomeTrigger = trigger("contact_created", { status: "lead" });
-  const welcomeMail = action("send_email", {
-    template: "Powitanie leada",
-    subject: "Witamy — umów pierwszą konsultację",
-  });
-  const waitClick = node("wait", { key: "email_clicked", amount: 20, unit: "minutes", config: {} });
-  const tagHot = action("change_tags", { mode: "Dodaj", tag: "zainteresowany" });
-  const smsNudge = action("send_sms", { template: "Zaproszenie na konsultację (SMS)" });
-  const welcome: AutomationGraph = {
-    nodes: [welcomeTrigger, welcomeMail, waitClick, tagHot, smsNudge],
-    edges: [
-      edge(welcomeTrigger, welcomeMail),
-      edge(welcomeMail, waitClick),
-      edge(waitClick, tagHot, "event"),
-      edge(waitClick, smsNudge, "timeout"),
-    ],
-  };
-
-  return [
-    { id: "demo-auto-welcome", name: "Powitanie nowego leada", active: true, flow: welcome },
-    {
-      id: "demo-auto-confirm",
-      name: "Potwierdzenie rezerwacji",
-      active: true,
-      flow: chain(
-        trigger("visit_scheduled"),
-        action("send_sms", { template: "Potwierdzenie wizyty (SMS)", sendMode: "Administracyjny" }),
-      ),
-    },
-    {
-      id: "demo-auto-survey",
-      name: "Ankieta po wizycie",
-      active: true,
-      flow: chain(
-        trigger("visit_completed"),
-        node("delay", { amount: 10, unit: "minutes" }),
-        action("send_email", { template: "Ankieta po wizycie", subject: "Jak oceniasz wizytę?" }),
-      ),
-    },
-    {
-      id: "demo-auto-noshow",
-      name: "Nieobecność — nowy termin",
-      active: true,
-      flow: chain(
-        trigger("visit_no_show"),
-        action("send_sms", { template: "Nieobecność (SMS)", sendMode: "Administracyjny" }),
-        action("change_tags", { mode: "Dodaj", tag: "nieobecność" }),
-      ),
-    },
-    {
-      id: "demo-auto-cancel",
-      name: "Odwołana wizyta",
-      active: true,
-      flow: chain(
-        trigger("visit_cancelled"),
-        action("send_email", {
-          template: "Odwołana wizyta — nowy termin",
-          subject: "Wybierz nowy termin",
-          sendMode: "Administracyjny",
-        }),
-      ),
-    },
-    {
-      id: "demo-auto-recall",
-      name: "Recall po roku",
-      active: false,
-      flow: chain(
-        trigger("visit_months_ago", { months: "12" }),
-        action("send_email", { template: "Zaproszenie na kontrolę", subject: "Minął rok" }),
-      ),
-    },
-  ];
-}
-
 async function seedAutomations(now: number): Promise<void> {
   const db = getDb();
   for (const a of demoAutomations()) {
@@ -473,6 +399,9 @@ async function seedAutomations(now: number): Promise<void> {
       name: a.name,
       status: a.active ? "active" : "inactive",
       flow: a.flow,
+      goal: a.goal,
+      quietHours: a.quietHours,
+      reentry: a.reentry,
       updatedAt: new Date(now).toISOString(),
     });
   }
@@ -482,7 +411,7 @@ async function seedAutomations(now: number): Promise<void> {
 
 type Outcome = "completed" | "no_show" | "cancelled" | "booked";
 
-interface Ctx {
+export interface Ctx {
   r: () => number;
   now: number;
   counter: number;
@@ -526,22 +455,41 @@ interface PersonPlan {
   visitDays: number[];
   /** Force every past visit to be completed (lists that depend on it). */
   allCompleted?: boolean;
-  source?: (typeof LEAD_SOURCES)[number];
+  source?: { source: string; medium: string; campaign: string };
   consentSms?: boolean;
+  /** The service of each visit, in `visitDays` order; drawn by popularity when absent. */
+  services?: (DemoService | undefined)[];
+  tags?: string[];
+  /** Fixed outcomes of past visits, in `visitDays` order (oldest first); the chance decides otherwise. */
+  outcomes?: (Outcome | undefined)[];
+  /** Fixed hour and booking lead time of every visit. */
+  hour?: number;
+  leadDays?: number;
 }
 
-interface Seeded {
+/** Which group a seeded person belongs to — the history picks from the right ones. */
+export type Cohort =
+  "regular" | "quiet" | "recall" | "one-visit" | "drifting" | "new" | "flu" | "lead" | "abandoned";
+
+export interface Seeded {
   id: string;
   email: string;
   phone: string;
   firstName: string;
   status: string;
+  cohort: Cohort;
   lastVisitAt: number | null;
   /** Patient seen in the last week who must not get an inbound message in the seed. */
   quietAfterVisit: boolean;
 }
 
-async function insertPerson(ctx: Ctx, plan: PersonPlan, quiet = false): Promise<Seeded> {
+/** Visits as the booking system recorded them: phone or online, a site, a doctor, a price. */
+async function insertPerson(
+  ctx: Ctx,
+  plan: PersonPlan,
+  cohort: Cohort,
+  quiet = false,
+): Promise<Seeded> {
   const { r, now } = ctx;
   const n = ctx.counter++;
   const p = syntheticPerson(r, n);
@@ -551,20 +499,28 @@ async function insertPerson(ctx: Ctx, plan: PersonPlan, quiet = false): Promise<
   const db = getDb();
 
   // Visits, oldest first, so "earlier no-shows" is known when the next is decided.
-  const days = [...plan.visitDays].sort((a, b) => a - b);
+  const order = plan.visitDays.map((d, i) => ({
+    d,
+    svc: plan.services?.[i],
+    fixed: plan.outcomes?.[i],
+  }));
+  order.sort((x, y) => x.d - y.d);
   const rows: (typeof contactVisits.$inferInsert)[] = [];
-  const tags = new Set<string>();
+  const tags = new Set<string>(plan.tags ?? []);
   let priorNoShows = 0;
   let lastVisitAt: number | null = null;
-  for (const d of days) {
-    const svc = pickOne(r, DEMO_SERVICES);
-    const doctor = DEMO_DOCTORS[pickOne(r, svc.doctors)];
-    const hour = 8 + Math.floor(r() * 10);
+  let completed = 0;
+  let value = 0;
+  for (const { d, svc: forced, fixed } of order) {
+    const svc = forced ?? pickService(r);
+    const doctorIndex = pickOne(r, svc.doctors);
+    const hour = plan.hour ?? 8 + Math.floor(r() * 10);
     const startsAt = warsawAt(now, d, hour, pickOne(r, [0, 20, 40]));
-    const leadDays = r() < 0.55 ? r() * 4 : 4 + r() * 26;
+    const leadDays = plan.leadDays ?? (r() < 0.55 ? r() * 4 : 4 + r() * 26);
     const bookedAt = Math.min(now - 60_000, startsAt - leadDays * DAY);
     let outcome: Outcome;
     if (startsAt > now) outcome = "booked";
+    else if (fixed) outcome = fixed;
     else if (plan.allCompleted) outcome = "completed";
     else if (r() < 0.05) outcome = "cancelled";
     else {
@@ -584,14 +540,19 @@ async function insertPerson(ctx: Ctx, plan: PersonPlan, quiet = false): Promise<
       if (outcome === "no_show") ctx.noShowDebt -= 1;
     }
     if (outcome === "no_show") priorNoShows++;
-    if (outcome === "completed") lastVisitAt = startsAt;
+    if (outcome === "completed") {
+      lastVisitAt = startsAt;
+      completed++;
+      value += svc.price;
+    }
     tags.add(svc.specialization.toLowerCase());
+    const phone = r() < 0.4;
     rows.push({
       id: randomUUID(),
       contactId: id,
       externalId: `demo-${randomUUID()}`,
       title: svc.title,
-      doctor,
+      doctor: DEMO_DOCTORS[doctorIndex],
       specialization: svc.specialization,
       location: pickOne(r, DEMO_SITES),
       startsAt,
@@ -599,11 +560,14 @@ async function insertPerson(ctx: Ctx, plan: PersonPlan, quiet = false): Promise<
       // A no-show stays "booked" — PRM Core infers it from the clock, as from a real system.
       systemStatus: outcome === "no_show" ? "booked" : outcome,
       stateEventSent: outcome === "booked" ? "" : outcome,
-      source: r() < 0.6 ? "rejestracja-www" : "telefon",
+      source: phone ? "telefon" : DEMO_BOOKING_SYSTEM_NAME,
       createdAt: Math.max(bookedAt, now - (plan.createdDaysAgo + 1) * DAY),
     });
   }
-  if (plan.source?.source === "Meta") tags.add("meta-lead");
+  if (plan.source?.source === "Facebook Ads") tags.add("meta-lead");
+  // What a clinic tags at sync: its best patients, and who is due for 40+ prevention.
+  if (completed >= 5 || value >= 1500) tags.add(VIP_TAG);
+  if (plan.status === "patient" && r() < 0.45) tags.add("40+");
 
   await db.insert(contacts).values({
     id,
@@ -627,6 +591,7 @@ async function insertPerson(ctx: Ctx, plan: PersonPlan, quiet = false): Promise<
     consentSource: plan.status === "lead" ? "formularz" : "rejestracja online",
     consentUpdatedAt: now - plan.createdDaysAgo * DAY,
     customFields: {},
+    externalPatientId: plan.status === "patient" ? 400_000 + n : null,
   });
   for (let i = 0; i < rows.length; i += 100)
     await db.insert(contactVisits).values(rows.slice(i, i + 100));
@@ -636,6 +601,7 @@ async function insertPerson(ctx: Ctx, plan: PersonPlan, quiet = false): Promise<
     phone: p.phone,
     firstName: p.firstName,
     status: plan.status,
+    cohort,
     lastVisitAt,
     quietAfterVisit: quiet,
   };
@@ -647,19 +613,24 @@ const whole = (r: () => number, a: number, b: number) => Math.floor(between(r, a
 async function seedPeople(ctx: Ctx): Promise<Seeded[]> {
   const { r } = ctx;
   const out: Seeded[] = [];
+  const flu = serviceByTitle("Szczepienie przeciw grypie");
 
   // Regular patients: history, one or two visits in the last two months, some upcoming.
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 90; i++) {
     const created = whole(r, 120, 700);
-    const older = Array.from({ length: whole(r, 1, 4) }, () => -whole(r, 62, created - 1));
+    const older = Array.from({ length: whole(r, 1, 5) }, () => -whole(r, 62, created - 1));
     const recent = Array.from({ length: whole(r, 1, 2) }, () => -whole(r, 8, 58));
     const upcoming = r() < 0.35 ? [whole(r, 1, 21)] : [];
     out.push(
-      await insertPerson(ctx, {
-        status: "patient",
-        createdDaysAgo: created,
-        visitDays: [...older, ...recent, ...upcoming],
-      }),
+      await insertPerson(
+        ctx,
+        {
+          status: "patient",
+          createdDaysAgo: created,
+          visitDays: [...older, ...recent, ...upcoming],
+        },
+        "regular",
+      ),
     );
   }
   // Seen in the last week, nothing booked, no word since — the front desk's call list.
@@ -674,69 +645,153 @@ async function seedPeople(ctx: Ctx): Promise<Seeded[]> {
           visitDays: [-whole(r, 70, created - 1), -whole(r, 1, 6)],
           allCompleted: true,
         },
+        "quiet",
         true,
       ),
     );
   }
-  // Recall due: last visit 13–20 months ago, nothing booked since.
-  for (let i = 0; i < 16; i++) {
+  // Recall due: last visit 13–20 months ago, nothing booked since — cardiology first.
+  for (let i = 0; i < 18; i++) {
     const created = whole(r, 450, 900);
     const n = whole(r, 1, 3);
+    const cardio = i < 10 ? serviceByTitle("Konsultacja kardiologiczna") : undefined;
     out.push(
-      await insertPerson(ctx, {
-        status: "patient",
-        createdDaysAgo: created,
-        visitDays: Array.from({ length: n }, () => -whole(r, 390, Math.min(600, created - 1))),
-        allCompleted: true,
-      }),
+      await insertPerson(
+        ctx,
+        {
+          status: "patient",
+          createdDaysAgo: created,
+          visitDays: Array.from({ length: n }, () => -whole(r, 390, Math.min(600, created - 1))),
+          services: Array.from({ length: n }, () => cardio),
+          allCompleted: true,
+        },
+        "recall",
+      ),
     );
   }
   // One visit, months ago, never a second.
   for (let i = 0; i < 12; i++) {
     const visit = whole(r, 35, 300);
     out.push(
-      await insertPerson(ctx, {
-        status: "patient",
-        createdDaysAgo: visit + whole(r, 0, 20),
-        visitDays: [-visit],
-        allCompleted: true,
-      }),
+      await insertPerson(
+        ctx,
+        {
+          status: "patient",
+          createdDaysAgo: visit + whole(r, 0, 20),
+          visitDays: [-visit],
+          allCompleted: true,
+        },
+        "one-visit",
+      ),
     );
   }
-  // In the base for a long time, never seen — drifting.
-  for (let i = 0; i < 14; i++) {
+  // In the base for a long time, never seen — drifting. Enough of them for
+  // the agent's recommendation (DRIFTING_MIN) on its own: the recall cohort
+  // gets recall e-mails, and an opened e-mail is a sign of life.
+  for (let i = 0; i < 26; i++) {
     out.push(
-      await insertPerson(ctx, {
-        status: "patient",
-        createdDaysAgo: whole(r, 200, 600),
-        visitDays: [],
-      }),
+      await insertPerson(
+        ctx,
+        { status: "patient", createdDaysAgo: whole(r, 200, 600), visitDays: [] },
+        "drifting",
+      ),
     );
   }
   // New patients with a first visit coming — some booked far ahead, some without SMS consent.
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 16; i++) {
     out.push(
-      await insertPerson(ctx, {
-        status: "patient",
-        createdDaysAgo: whole(r, 0, 25),
-        visitDays: [whole(r, 1, 25)],
-        consentSms: r() > 0.35,
-      }),
+      await insertPerson(
+        ctx,
+        {
+          status: "patient",
+          createdDaysAgo: whole(r, 0, 25),
+          visitDays: [whole(r, 1, 25)],
+          consentSms: r() > 0.35,
+          tags: [NEW_PATIENT_TAG],
+        },
+        "new",
+      ),
     );
   }
-  // Leads from ads and the website, the last two months.
-  for (let i = 0; i < 45; i++) {
+  // Missed a visit before, booked again three weeks ahead for an early slot,
+  // no SMS reminder possible — the high-risk list's people, every night.
+  for (let i = 0; i < 6; i++) {
+    const created = whole(r, 200, 600);
     out.push(
-      await insertPerson(ctx, {
-        status: "lead",
-        createdDaysAgo: whole(r, 0, 60),
-        visitDays: [],
-        source: pickOne(r, LEAD_SOURCES),
-      }),
+      await insertPerson(
+        ctx,
+        {
+          status: "patient",
+          createdDaysAgo: created,
+          // The missed visit before both of the agent's 30-day windows, so it
+          // feeds the model without tilting "no-shows rising" either way.
+          visitDays: [-whole(r, 150, created - 1), -whole(r, 65, 140), whole(r, 18, 26)],
+          outcomes: [undefined, "no_show", undefined],
+          consentSms: false,
+          hour: 8,
+          leadDays: 24,
+        },
+        "regular",
+      ),
+    );
+  }
+  // Vaccinated last autumn, nothing this season yet — the vaccination campaign's audience.
+  for (let i = 0; i < 14; i++) {
+    const created = whole(r, 380, 800);
+    out.push(
+      await insertPerson(
+        ctx,
+        {
+          status: "patient",
+          createdDaysAgo: created,
+          visitDays: [-whole(r, 350, 375), -whole(r, 130, 300)],
+          services: [flu, undefined],
+          allCompleted: true,
+        },
+        "flu",
+      ),
+    );
+  }
+  // Leads from ads and the website, the last two months; those older than two
+  // days without a visit carry the welcome flow's tag.
+  for (let i = 0; i < 45; i++) {
+    const created = whole(r, 0, 60);
+    out.push(
+      await insertPerson(
+        ctx,
+        {
+          status: "lead",
+          createdDaysAgo: created,
+          visitDays: [],
+          source: pickOne(r, LEAD_SOURCES),
+          tags: created > 2 && r() < 0.6 ? [LEAD_48H_TAG] : [],
+        },
+        "lead",
+      ),
+    );
+  }
+  // Started booking online and left halfway.
+  for (let i = 0; i < 7; i++) {
+    out.push(
+      await insertPerson(
+        ctx,
+        {
+          status: "lead",
+          createdDaysAgo: whole(r, 0, 6),
+          visitDays: [],
+          source: { source: "Rezerwacja online", medium: "www", campaign: "" },
+          tags: [ABANDONED_TAG],
+        },
+        "abandoned",
+      ),
     );
   }
   return out;
 }
+
+/** Last month's routine traffic, matching the seeded automation history of this month in volume. */
+const ROUTINE_EMAILS = 900;
+const ROUTINE_SMS = 420;
 
 /** Two months of e-mail and SMS history — fewer opens lately than before. */
 async function seedSends(ctx: Ctx, people: Seeded[]): Promise<void> {
@@ -769,6 +824,29 @@ async function seedSends(ctx: Ctx, people: Seeded[]): Promise<void> {
         });
     }
   }
+  // The month before last carried the clinic's usual automation traffic too —
+  // without it the finance view would read the seeded history as a sudden
+  // tenfold jump in cost. Never to anybody the agent may count as drifting
+  // (no visit in half a year): an open is a sign of life.
+  const quietCohorts: Cohort[] = ["drifting", "recall", "one-visit"];
+  const routine = reachable.filter((p) => !quietCohorts.includes(p.cohort));
+  for (let i = 0; i < ROUTINE_EMAILS; i++) {
+    const who = pickOne(r, routine);
+    const sentAt = now - between(r, 30.5, 59.5) * DAY;
+    const token = randomUUID();
+    sends.push({ token, toEmail: who.email, subject: pickOne(r, subjects), sentAt });
+    owed.before += 0.48;
+    if (owed.before >= 1) {
+      owed.before -= 1;
+      events.push({
+        id: randomUUID(),
+        token,
+        kind: "open",
+        url: null,
+        occurredAt: sentAt + between(r, 0.02, 1.5) * DAY,
+      });
+    }
+  }
   for (let i = 0; i < sends.length; i += 100)
     await db.insert(emailSends).values(sends.slice(i, i + 100));
   for (let i = 0; i < events.length; i += 100)
@@ -776,7 +854,7 @@ async function seedSends(ctx: Ctx, people: Seeded[]): Promise<void> {
 
   const phones = people.filter((p) => p.phone);
   const sms: (typeof smsSends.$inferInsert)[] = [];
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 70 + ROUTINE_SMS; i++) {
     const who = pickOne(r, phones);
     sms.push({
       id: randomUUID(),
@@ -786,7 +864,7 @@ async function seedSends(ctx: Ctx, people: Seeded[]): Promise<void> {
       body: "Dzień dobry, potwierdzamy rezerwację wizyty w Przychodni Demo.",
       source: "automation",
       automationId: "demo-auto-confirm",
-      sentAt: now - between(r, 0.2, 59.5) * DAY,
+      sentAt: now - (i < 70 ? between(r, 0.2, 59.5) : between(r, 30.5, 59.5)) * DAY,
     });
   }
   for (let i = 0; i < sms.length; i += 100) await db.insert(smsSends).values(sms.slice(i, i + 100));
@@ -797,7 +875,7 @@ async function seedInbox(ctx: Ctx, people: Seeded[]): Promise<void> {
   const { r, now } = ctx;
   const candidates = people.filter((p) => !p.quietAfterVisit && p.email && p.phone);
   const chosen = new Set<Seeded>();
-  while (chosen.size < 14 && chosen.size < candidates.length) chosen.add(pickOne(r, candidates));
+  while (chosen.size < 16 && chosen.size < candidates.length) chosen.add(pickOne(r, candidates));
   let i = 0;
   for (const who of chosen) {
     const msg = PATIENT_REPLIES[i++ % PATIENT_REPLIES.length];
@@ -831,7 +909,7 @@ async function seedKnowledge(now: number): Promise<void> {
   const entries = [
     [
       "Godziny otwarcia",
-      "Filia Centrum: poniedziałek–piątek 8:00–20:00, sobota 8:00–14:00. Filia Północ: poniedziałek–piątek 9:00–18:00.",
+      "Filia Centrum: poniedziałek–piątek 8:00–20:00, sobota 8:00–14:00. Filia Północ i Filia Zachód: poniedziałek–piątek 9:00–18:00.",
     ],
     [
       "Płatności",
@@ -840,6 +918,10 @@ async function seedKnowledge(now: number): Promise<void> {
     [
       "Przygotowanie do USG",
       "Przed USG stawu nie trzeba być na czczo. Prosimy zabrać wcześniejsze wyniki badań obrazowych.",
+    ],
+    [
+      "Szczepienia przeciw grypie",
+      "Szczepimy dorosłych i dzieci od 6. miesiąca życia. Kwalifikacja odbywa się na miejscu, tuż przed szczepieniem — nie trzeba osobnej wizyty.",
     ],
   ];
   for (const [title, content] of entries)
@@ -865,41 +947,22 @@ async function seedKnowledge(now: number): Promise<void> {
 }
 
 async function seedSegments(now: number): Promise<void> {
-  const db = getDb();
-  const seg = (id: string, name: string, field: string, value: string, description: string) => ({
-    id,
-    name,
-    description,
-    status: "live" as const,
-    definition: {
-      match: "all" as const,
-      groups: [
-        {
-          id: "g1",
-          match: "all" as const,
-          conditions: [{ id: "c1", field, operator: "equals" as const, value }],
-        },
-      ],
-    },
-    createdAt: now,
-    updatedAt: now,
-    updatedBy: "PRM Demo",
-    permanent: 1,
-    expiresAt: null,
-  });
-  await db
+  await getDb()
     .insert(segments)
-    .values([
-      seg(
-        "demo-seg-cardio",
-        "Pacjenci kardiologii",
-        "tag",
-        "kardiologia",
-        "Każdy, kto był u kardiologa.",
-      ),
-      seg("demo-seg-meta", "Leady z Meta", "attr:source", "Meta", "Pozyskani z reklam Meta."),
-      seg("demo-seg-leads", "Leady do kwalifikacji", "attr:status", "lead", "Jeszcze bez wizyty."),
-    ]);
+    .values(
+      DEMO_SEGMENTS.map((s) => ({
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        status: "live" as const,
+        definition: s.definition,
+        createdAt: now,
+        updatedAt: now,
+        updatedBy: "PRM Demo",
+        permanent: 1,
+        expiresAt: null,
+      })),
+    );
 }
 
 export interface DemoSeedSummary {
@@ -913,13 +976,20 @@ export interface DemoSeedSummary {
  * Empties the demo and plants the seed again, then runs PRM_Agent's nightly
  * pass so its lists, model, recommendations and brief are ready at once.
  * Throws `DemoResetRefused` on a database that does not look like a demo.
+ * The demo's leads (`demo_leads`) are never touched — see DURABLE_TABLES.
  */
 export async function resetDemo(
   now = Date.now(),
   seed = Number(warsawDay(now).replace(/-/g, "")),
 ): Promise<DemoSeedSummary> {
   await assertDemoDatabase();
+  const leadsBefore = await countRows("demo_leads");
   await wipe();
+  // Belt and braces for the leads: a reset that lost one would lose the only
+  // record of a person who asked to be contacted. (Accounts and sessions may
+  // expire meanwhile, so only the leads are counted.)
+  if ((await countRows("demo_leads")) < leadsBefore)
+    throw new Error("demo reset: rows lost from demo_leads");
   await setSetting(DEMO_DB_KEY, "1");
   const ctx: Ctx = { r: rng(seed), now, counter: 1, noShowDebt: 0 };
   await seedSettings(now);
@@ -933,6 +1003,13 @@ export async function resetDemo(
   await setSetting(PERSON_COUNTER_KEY, String(ctx.counter));
   // The seed is history, not news: the automations start with what comes next.
   await getDb().delete(engineEvents);
+  // Months of automations, campaigns and surveys — written as the engine
+  // writes them, with their events already processed.
+  await seedHistory(ctx, people);
+  await getDb()
+    .update(engineEvents)
+    .set({ processedAt: now })
+    .where(isNull(engineEvents.processedAt));
 
   const { runAgentNightly } = await import("../agent/signals.server");
   await runAgentNightly(now);

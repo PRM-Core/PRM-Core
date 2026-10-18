@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { redirect, createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
   Check,
@@ -51,7 +51,14 @@ import {
 } from "@/lib/api/inbox.functions";
 import { t } from "@/lib/i18n";
 
+import { isDemoVisitorRole } from "@/lib/auth/roles";
+
 export const Route = createFileRoute("/integrations")({
+  // Closed to the public demo's visitors: the functions behind it refuse them
+  // anyway (visitor-policy.ts), so the screen would be a row of errors.
+  beforeLoad: ({ context }) => {
+    if (isDemoVisitorRole(context.user?.role)) throw redirect({ to: "/" });
+  },
   head: () => ({ meta: [{ title: t("Integrations — PRM Core") }] }),
   /**
    * Wynik powrotu z logowania Facebooka.

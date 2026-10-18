@@ -585,10 +585,19 @@ export const correctInboxTriage = createServerFn({ method: "POST" })
 
 export const listInboxAssignees = createServerFn({ method: "GET" })
   .middleware([allowReporter])
-  .handler(async (): Promise<{ id: string; name: string }[]> => {
+  .handler(async ({ context }): Promise<{ id: string; name: string }[]> => {
     const db = getDb();
     const rows = await db
-      .select({ id: users.id, firstName: users.firstName, lastName: users.lastName })
+      .select({
+        id: users.id,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        role: users.role,
+      })
       .from(users);
-    return rows.map((r) => ({ id: r.id, name: `${r.firstName} ${r.lastName}`.trim() }));
+    // A public demo's visitor accounts are not people to assign work to —
+    // except the visitor asking, who may assign a thread to themselves.
+    return rows
+      .filter((r) => r.role !== "demo" || r.id === context.user.id)
+      .map((r) => ({ id: r.id, name: `${r.firstName} ${r.lastName}`.trim() }));
   });

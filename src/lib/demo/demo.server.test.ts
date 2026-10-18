@@ -5,9 +5,14 @@
  * - After a reset every PRM_Agent list has people on it, the no-show model is
  *   trained on at least 40 resolved visits, the recommendations and the
  *   brief exist.
+ * - The reset never touches the demo's leads, nor the accounts.
+ * - The scenarios are there from the first minute: every segment has
+ *   members, the automations show conversion, the vaccination A/B test has
+ *   a winner, the campaigns and the finance view have numbers, and the
+ *   decision log has people's decisions in it.
  * - A few simulated hours move data through the real entrances and the real
- *   engine: leads, bookings, visit outcomes, messages in the demo outbox —
- *   and every person in the database is still synthetic.
+ *   engine: every kind of event the simulator makes happens, messages land in
+ *   the demo outbox — and every person in the database is still synthetic.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
@@ -27,8 +32,19 @@ const { agentList } = await import("../agent/drafts.server");
 const { latestBrief } = await import("../agent/brief.server");
 const { tick } = await import("../engine/runner.server");
 const { getDb } = await import("../db/client.server");
-const { agentInsights, agentModels, appSettings, automationRuns, contacts, contactVisits } =
-  await import("../db/schema");
+const {
+  agentInsights,
+  agentModels,
+  appSettings,
+  automationRuns,
+  campaigns,
+  contacts,
+  contactVisits,
+  demoLeads,
+  engineLog,
+  users,
+} = await import("../db/schema");
+const { DEMO_SEGMENTS, VACCINATION_VARIANTS } = await import("./scenarios");
 const { eq, like } = await import("drizzle-orm");
 
 const saved = process.env.PRM_DEMO;
@@ -130,45 +146,195 @@ describe("the reset", () => {
   }, 60_000);
 });
 
+describe("the public demo's leads", () => {
+  test("survive the nightly reset, with the accounts", async () => {
+    process.env.DATABASE_URL = dbUrl;
+    const now = Date.now();
+    await getDb().insert(demoLeads).values({
+      id: "lead-1",
+      email: "prospect@example.test",
+      firstName: "Ewa",
+      lastName: "Testowa",
+      phone: "+48 000111222",
+      position: "Kierowniczka",
+      facility: "Przychodnia Wzorcowa",
+      country: "PL",
+      consentText: "zgoda",
+      createdAt: now,
+      lastSeenAt: now,
+    });
+    await getDb()
+      .insert(users)
+      .values({
+        id: "visitor-1",
+        email: "gosc-test@demo.invalid",
+        passwordHash: "x",
+        firstName: "Gość",
+        lastName: "Demo",
+        company: "",
+        role: "demo",
+        createdAt: new Date(now).toISOString(),
+        expiresAt: now + 3_600_000,
+      });
+    await resetDemo(now);
+    const leads = await getDb().select().from(demoLeads);
+    expect(leads.map((l) => l.email)).toEqual(["prospect@example.test"]);
+    const visitor = await getDb().select().from(users).where(eq(users.id, "visitor-1")).get();
+    expect(visitor?.role).toBe("demo");
+    // ...and the reset ran: the seed is back.
+    expect((await getDb().select().from(contacts)).length).toBeGreaterThan(150);
+  }, 60_000);
+
+  test("the reset refuses to run if a later edit stopped keeping them", async () => {
+    const { DURABLE_TABLES } = await import("./seed.server");
+    expect(DURABLE_TABLES).toContain("demo_leads");
+    const source = await Bun.file(new URL("./seed.server.ts", import.meta.url)).text();
+    const keep = source.slice(source.indexOf("const KEEP_TABLES"), source.indexOf("]);"));
+    for (const name of DURABLE_TABLES) expect(keep).toContain(`"${name}"`);
+  });
+});
+
+describe("the scenarios, from the first minute", () => {
+  test("segments, conversion, the A/B winner, campaigns, finance, the decision log", async () => {
+    process.env.DATABASE_URL = dbUrl;
+    const now = Date.now();
+    await resetDemo(now);
+    const { segmentMembers } = await import("../segments/segments.server");
+    for (const seg of DEMO_SEGMENTS) {
+      const n = (await segmentMembers(seg.id, 500)).length;
+      expect({ segment: seg.name, n: n > 0 }).toEqual({ segment: seg.name, n: true });
+    }
+
+    const { goalReports } = await import("../engine/goals.server");
+    const goals = await goalReports(now);
+    for (const id of [
+      "demo-auto-welcome",
+      "demo-auto-confirm",
+      "demo-auto-noshow",
+      "demo-auto-survey",
+      "demo-auto-recall-cardio",
+      "demo-auto-vaccination",
+      "demo-auto-abandoned",
+    ]) {
+      expect({ id, entered: (goals[id]?.entered ?? 0) > 10 }).toEqual({ id, entered: true });
+      expect({ id, converted: (goals[id]?.converted ?? 0) > 0 }).toEqual({ id, converted: true });
+    }
+    const ab = goals["demo-auto-vaccination"];
+    const rate = (label: string) => ab.variants.find((v) => v.label === label)?.rate ?? 0;
+    expect(ab.variants).toHaveLength(2);
+    expect(rate(VACCINATION_VARIANTS.b)).toBeGreaterThan(rate(VACCINATION_VARIANTS.a));
+
+    const { marketingView, financeView } = await import("../reports/roles.server");
+    const mv = await marketingView(now);
+    expect(mv.splits.some((s) => s.automationId === "demo-auto-vaccination")).toBe(true);
+    expect(mv.campaigns.length).toBe(2);
+    expect(mv.campaigns.find((c) => c.kind === "newsletter")?.opened ?? 0).toBeGreaterThan(0);
+    expect((await getDb().select().from(campaigns)).every((c) => c.status === "sent")).toBe(true);
+
+    const fv = await financeView(now);
+    expect(fv.visits.revenue).toBeGreaterThan(0);
+    expect(fv.visits.lostRevenue).toBeGreaterThan(0);
+    expect(fv.totalCost ?? 0).toBeGreaterThan(0);
+
+    const decisions = (
+      await getDb().select().from(engineLog).where(eq(engineLog.kind, "agent"))
+    ).filter((l) => l.detail?.decision);
+    expect(decisions.length).toBeGreaterThan(0);
+    // The AI Agent node's choices are on record, with the reason.
+    const routed = await getDb()
+      .select()
+      .from(engineLog)
+      .where(eq(engineLog.automationId, "demo-auto-abandoned"));
+    expect(routed.some((l) => l.kind === "agent")).toBe(true);
+
+    for (const c of await getDb().select().from(contacts))
+      expect({ id: c.id, ok: isSyntheticIdentity(c) }).toEqual({ id: c.id, ok: true });
+  }, 120_000);
+});
+
 describe("the simulator", () => {
   test("hours of simulated traffic go through the engine; nothing leaves; everyone is synthetic", async () => {
     process.env.DATABASE_URL = dbUrl;
     const r = rng(42);
-    // Real time for the engine (its jobs are due "now"), simulated time for the
-    // clinic: 6 hours in 30-second steps, the engine ticking every 10 steps.
-    let now = Date.now();
-    await resetDemo(now);
-    const total = { leads: 0, bookings: 0, completed: 0, noShows: 0, opens: 0, replies: 0 };
-    for (let i = 0; i < 720; i++) {
-      const s = await simulateStep(now, r);
-      total.leads += s.leads;
-      total.bookings += s.bookings;
-      total.completed += s.completed;
-      total.noShows += s.noShows;
-      total.opens += s.opens;
-      total.replies += s.replies;
-      if (i % 10 === 0) await tick();
-      now += 30_000;
+    // One clock for the clinic and the engine: six hours of a weekday from
+    // 9:00 Warsaw, in 30-second steps, the engine ticking every 10 steps — so
+    // delays elapse, the send window is open, and patients answer surveys.
+    const realNow = Date.now;
+    let now = Date.parse("2026-10-14T07:00:00Z");
+    // A millisecond per call within a step, as a real clock would move —
+    // ids made from the time (`lead-<ms>`) must not collide.
+    let drift = 0;
+    Date.now = () => now + drift++;
+    const total: Record<string, number> = {};
+    try {
+      await resetDemo(now);
+      for (let i = 0; i < 720; i++) {
+        const s = await simulateStep(now, r);
+        for (const [k, v] of Object.entries(s)) total[k] = (total[k] ?? 0) + v;
+        if (i % 10 === 0) await tick();
+        now += 30_000;
+        drift = 0;
+      }
+      await tick();
+    } finally {
+      Date.now = realNow;
     }
-    await tick();
 
+    // Every kind of event the simulator makes, happened.
+    for (const kind of [
+      "leads",
+      "bookings",
+      "phoneBookings",
+      "synced",
+      "abandoned",
+      "completed",
+      "noShows",
+      "cancelled",
+      "opens",
+      "clicks",
+      "replies",
+      "surveys",
+      "vaccinationInvites",
+      "vaccinationBookings",
+    ])
+      expect({ kind, happened: (total[kind] ?? 0) > 0 }).toEqual({ kind, happened: true });
     expect(total.leads).toBeGreaterThan(20);
     expect(total.bookings).toBeGreaterThan(20);
-    expect(total.completed).toBeGreaterThan(0);
-    expect(total.replies).toBeGreaterThan(0);
 
     // The automations really ran on what the simulator did.
     const runs = await getDb().select().from(automationRuns);
     const by = new Set(runs.map((x) => x.automationId));
-    expect(by.has("demo-auto-welcome")).toBe(true);
-    expect(by.has("demo-auto-confirm")).toBe(true);
-    expect(by.has("demo-auto-survey")).toBe(true);
+    for (const id of [
+      "demo-auto-welcome",
+      "demo-auto-confirm",
+      "demo-auto-survey",
+      "demo-auto-nps-branch",
+      "demo-auto-vaccination",
+      "demo-auto-abandoned",
+    ])
+      expect({
+        id,
+        ran: runs.some((x) => x.automationId === id && x.startedAt > now - 7 * 3_600_000),
+      }).toEqual({
+        id,
+        ran: true,
+      });
+    expect(by.size).toBeGreaterThan(5);
+
+    // Visits from the booking system's sync are named from its doctors and services.
+    const synced = await getDb()
+      .select()
+      .from(contactVisits)
+      .where(eq(contactVisits.source, "System rezerwacji"));
+    expect(
+      synced.some(
+        (v) => v.systemVisitId && v.doctor.includes("Demo") === false && v.doctor.length > 0,
+      ),
+    ).toBe(true);
 
     const outbox = await listDemoOutbox(1000);
     expect(outbox.some((m) => m.channel === "email")).toBe(true);
     expect(outbox.some((m) => m.channel === "sms")).toBe(true);
-    // ...and opens followed what was "sent" — the tracking path, not a shortcut.
-    expect(total.opens).toBeGreaterThan(0);
     expect(fetchCalls).toBe(0);
 
     for (const c of await getDb().select().from(contacts))
@@ -179,7 +345,8 @@ describe("the simulator", () => {
     }
     const visits = await getDb().select().from(contactVisits);
     expect(visits.some((v) => v.source === "Rejestracja online")).toBe(true);
-  }, 180_000);
+    expect(visits.some((v) => v.source === "Telefon")).toBe(true);
+  }, 300_000);
 });
 
 describe("demoResetHour", () => {

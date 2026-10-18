@@ -1,11 +1,11 @@
 {
   "latest": {
-    "version": "2.29.0",
-    "date": "2026-10-17",
-    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.29.0",
+    "version": "2.30.0",
+    "date": "2026-10-18",
+    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.30.0",
     "notes": {
-      "en": "The PRM_Agent patient summary opens at once: the last one is kept and shown with when it was made, the card says when the patient's data has changed since, and summaries for today's and tomorrow's patients are written ahead in the background. The prompt is about half as long and the answer is capped at about 100 words.",
-      "pl": "Podsumowanie pacjenta PRM_Agenta otwiera się od razu: ostatnie jest zapamiętane i pokazane z godziną powstania, karta mówi, gdy dane pacjenta od tego czasu się zmieniły, a podsumowania pacjentów z wizytą dziś i jutro powstają wcześniej w tle. Prompt jest o połowę krótszy, a odpowiedź ma około 100 słów."
+      "en": "A public demo: with PRM_DEMO=1 visitors leave their details in an entry form (consents worded from .env, a honeypot and per-address throttling) and enter at once on a restricted, expiring visitor account; the operator's administrator sees the demo leads with a CSV export, and the nightly reset never touches them. Each visitor has a budget of model calls. The seed and the simulator show far more: twelve automations with live conversion, an A/B vaccination campaign, an AI Agent node, NPS with detractor alerts, eleven segments, campaigns, revenue and the cost of no-shows.",
+      "pl": "Publiczne demo: przy PRM_DEMO=1 odwiedzający zostawia dane w formularzu wejściowym (zgody z .env, pułapka na boty, limit zgłoszeń z jednego adresu) i od razu wchodzi na ograniczone, wygasające konto gościa; administrator operatora widzi leady z demo z eksportem CSV, a nocny reset ich nie rusza. Każdy odwiedzający ma limit wywołań modelu. Seed i symulator pokazują znacznie więcej: dwanaście automatyzacji z konwersją na żywo, kampanię szczepień z testem A/B, węzeł Agenta AI, NPS z alertem dla krytyków, jedenaście segmentów, kampanie, przychód i koszt nieobecności."
     }
   },
   "messages": []

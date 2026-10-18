@@ -18,6 +18,7 @@ import { Route as CollectRouteImport } from './routes/collect'
 import { Route as ConsentRouteImport } from './routes/consent'
 import { Route as CopilotRouteImport } from './routes/copilot'
 import { Route as DemoRouteImport } from './routes/demo'
+import { Route as DemoLeadsRouteImport } from './routes/demo-leads'
 import { Route as DoctorsRouteImport } from './routes/doctors'
 import { Route as EmailRouteImport } from './routes/email'
 import { Route as FeedsRouteImport } from './routes/feeds'
@@ -108,6 +109,11 @@ const CopilotRoute = CopilotRouteImport.update({
 const DemoRoute = DemoRouteImport.update({
   id: '/demo',
   path: '/demo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DemoLeadsRoute = DemoLeadsRouteImport.update({
+  id: '/demo-leads',
+  path: '/demo-leads',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DoctorsRoute = DoctorsRouteImport.update({
@@ -356,6 +362,7 @@ export interface FileRoutesByFullPath {
   '/consent': typeof ConsentRoute
   '/copilot': typeof CopilotRoute
   '/demo': typeof DemoRoute
+  '/demo-leads': typeof DemoLeadsRoute
   '/doctors': typeof DoctorsRoute
   '/email': typeof EmailRoute
   '/feeds': typeof FeedsRoute
@@ -413,6 +420,7 @@ export interface FileRoutesByTo {
   '/consent': typeof ConsentRoute
   '/copilot': typeof CopilotRoute
   '/demo': typeof DemoRoute
+  '/demo-leads': typeof DemoLeadsRoute
   '/doctors': typeof DoctorsRoute
   '/email': typeof EmailRoute
   '/feeds': typeof FeedsRoute
@@ -471,6 +479,7 @@ export interface FileRoutesById {
   '/consent': typeof ConsentRoute
   '/copilot': typeof CopilotRoute
   '/demo': typeof DemoRoute
+  '/demo-leads': typeof DemoLeadsRoute
   '/doctors': typeof DoctorsRoute
   '/email': typeof EmailRoute
   '/feeds': typeof FeedsRoute
@@ -530,6 +539,7 @@ export interface FileRouteTypes {
     | '/consent'
     | '/copilot'
     | '/demo'
+    | '/demo-leads'
     | '/doctors'
     | '/email'
     | '/feeds'
@@ -587,6 +597,7 @@ export interface FileRouteTypes {
     | '/consent'
     | '/copilot'
     | '/demo'
+    | '/demo-leads'
     | '/doctors'
     | '/email'
     | '/feeds'
@@ -644,6 +655,7 @@ export interface FileRouteTypes {
     | '/consent'
     | '/copilot'
     | '/demo'
+    | '/demo-leads'
     | '/doctors'
     | '/email'
     | '/feeds'
@@ -702,6 +714,7 @@ export interface RootRouteChildren {
   ConsentRoute: typeof ConsentRoute
   CopilotRoute: typeof CopilotRoute
   DemoRoute: typeof DemoRoute
+  DemoLeadsRoute: typeof DemoLeadsRoute
   DoctorsRoute: typeof DoctorsRoute
   EmailRoute: typeof EmailRoute
   FeedsRoute: typeof FeedsRoute
@@ -813,6 +826,13 @@ declare module '@tanstack/react-router' {
       path: '/demo'
       fullPath: '/demo'
       preLoaderRoute: typeof DemoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/demo-leads': {
+      id: '/demo-leads'
+      path: '/demo-leads'
+      fullPath: '/demo-leads'
+      preLoaderRoute: typeof DemoLeadsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/doctors': {
@@ -1150,6 +1170,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConsentRoute: ConsentRoute,
   CopilotRoute: CopilotRoute,
   DemoRoute: DemoRoute,
+  DemoLeadsRoute: DemoLeadsRoute,
   DoctorsRoute: DoctorsRoute,
   EmailRoute: EmailRoute,
   FeedsRoute: FeedsRoute,

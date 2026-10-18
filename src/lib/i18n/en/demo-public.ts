@@ -1,0 +1,121 @@
+/** The public demo — the entry form, visitor access, the leads list, the checklist and the richer seed. */
+export const demoPublic: Record<string, string> = {
+  "Agent AI wybrał ścieżkę „{label}”: {why}": "AI Agent chose the path “{label}”: {why}",
+  "Automatyzacje z konwersją na żywo": "Automations with live conversion",
+  "Bez tej zgody nie możemy udostępnić demo.": "We cannot give you the demo without this consent.",
+  "Brak rezerwacji w ciągu 2 dni — ścieżka „limit czasu”.":
+    "No booking within 2 days — the “timeout” path.",
+  "Chcę otrzymywać od {controller} informacje handlowe o PRM Core e-mailem i telefonicznie. Zgoda jest dobrowolna i mogę ją wycofać w każdej chwili.":
+    "I want to receive commercial information about PRM Core from {controller} by e-mail and phone. This consent is voluntary and I can withdraw it at any time.",
+  "Co możemy poprawić?": "What can we improve?",
+  "Co system by wysłał": "What the system would have sent",
+  "Co warto zobaczyć": "What to see",
+  "Co warto zobaczyć — {done} z {n}": "What to see — {done} of {n}",
+  "Demo jest wspólne dla wszystkich odwiedzających i co noc o {hour}:00 wraca do stanu początkowego. Nie wpisuj w nim prawdziwych danych pacjentów. Nic, co system „wyśle”, nie wychodzi z serwera.":
+    "The demo is shared by all visitors and returns to its starting state every night at {hour}:00. Do not enter real patient data. Nothing the system “sends” leaves the server.",
+  "Dodano tag „{tag}”.": "Tag “{tag}” added.",
+  "Eksport CSV": "CSV export",
+  "Eksport nie powiódł się": "The export failed",
+  "Funkcje AI są w tym demo wyłączone — reszta działa.":
+    "AI features are off in this demo — everything else works.",
+  Gość: "Guest",
+  "Gość demo": "Demo guest",
+  "Historia wizyt z systemu rezerwacji, zgody, wiadomości i podsumowanie AI.":
+    "Visit history from the booking system, consents, messages and the AI summary.",
+  "Jak bardzo polecił(a)byś nas znajomym? (0–10)":
+    "How likely are you to recommend us to a friend? (0–10)",
+  "Karta pacjenta": "Patient card",
+  "Każdy e-mail i SMS z automatyzacji — zatrzymany na serwerze.":
+    "Every e-mail and SMS from the automations — held on the server.",
+  "Kierunek „triaż wiadomości przez model” włączony na próbę ({who}).":
+    "The “message triage by model” direction switched on for a trial ({who}).",
+  "Kierunkowy: {dial}": "Dial code: {dial}",
+  "Konwersja lead → wizyta i wyniki wariantów z istotnością statystyczną.":
+    "Lead → visit conversion and variant results with statistical significance.",
+  Kraj: "Country",
+  "Kraj albo +kierunkowy…": "Country or +dial code…",
+  "Leady z demo": "Demo leads",
+  "Leady z demo — PRM Core": "Demo leads — PRM Core",
+  "Lista „recall kardiologiczny” przekazana rejestracji — 9 telefonów na czwartek ({who}).":
+    "The “cardiology recall” list handed to the front desk — 9 calls for Thursday ({who}).",
+  "Listę leadów z demo widzi administrator.": "Only an administrator sees the demo leads.",
+  "Logowanie dla administratora": "Administrator sign-in",
+  "Najwyżej {n} znaków.": "At most {n} characters.",
+  "Nie ma takiego kraju na liście.": "No such country on the list.",
+  "Nie udało się wejść do demo": "Could not enter the demo",
+  "Nieprawidłowy adres e-mail.": "Invalid e-mail address.",
+  "Nikt jeszcze nie wszedł do demo przez formularz.":
+    "Nobody has entered the demo through the form yet.",
+  "Odpowiedzi pacjentów posortowane według pilności i tematu.":
+    "Patients' replies sorted by urgency and topic.",
+  "Odwiedzający publiczne demo: marketing, automatyzacje i PRM_Agent na danych symulowanych. Bez użytkowników, kluczy integracji, ustawień bezpieczeństwa, dziennika zdarzeń, eksportu i listy leadów demo. Konto powstaje z formularza wejściowego i wygasa samo.":
+    "A visitor of the public demo: marketing, automations and PRM_Agent on simulated data. No users, integration keys, security settings, audit trail, export or demo leads. The account is created by the entry form and expires on its own.",
+  "Osoby, które weszły do publicznego demo przez formularz. Ta lista nie znika przy nocnym resecie i nie widzi jej żaden odwiedzający.":
+    "People who entered the public demo through the form. This list survives the nightly reset and no visitor can see it.",
+  Ostatnio: "Last seen",
+  "PRM_Agent: kogo dziś zadzwonić i dlaczego": "PRM_Agent: whom to call today, and why",
+  "Pacjent umówił wizytę — ścieżka „zdarzenie”.": "The patient booked a visit — the “event” path.",
+  "Pierwsza wizyta": "First visit",
+  Placówka: "Facility",
+  "Podaj imię.": "Enter your first name.",
+  "Podaj nazwisko.": "Enter your last name.",
+  "Podaj nazwę placówki.": "Enter your facility's name.",
+  "Podaj numer telefonu (same cyfry, bez kierunkowego).":
+    "Enter a phone number (digits only, without the dial code).",
+  "Podaj stanowisko.": "Enter your position.",
+  "Polityka prywatności": "Privacy policy",
+  "Powitanie leada, przypomnienia, NPS, recall i kampania szczepień z testem A/B.":
+    "Lead welcome, reminders, NPS, recall and a vaccination campaign with an A/B test.",
+  "Raporty: przychód, koszt nieobecności, A/B": "Reports: revenue, the cost of no-shows, A/B",
+  "Recall kardiologiczny, ryzyko nieobecności, leady bez wizyty po 48 h, VIP.":
+    "Cardiology recall, no-show risk, leads without a visit after 48 h, VIP.",
+  "Rekomendacja „spadek otwarć” odłożona: nowa grafika newslettera wchodzi w przyszłym tygodniu ({who}).":
+    "The “opens falling” recommendation postponed: the new newsletter design goes live next week ({who}).",
+  "Rekomendacje z dowodami, listy telefonów, poranny brief i dziennik decyzji.":
+    "Recommendations with evidence, call lists, the morning brief and the decision log.",
+  "Rozgałęzienie: odnoga „{label}”.": "Branch: “{label}”.",
+  "Segmenty, które liczą się same": "Segments that count themselves",
+  "Skrzynka z triażem": "Inbox with triage",
+  "Sprawdź zaznaczone pola.": "Check the highlighted fields.",
+  Stanowisko: "Position",
+  "Szkic SMS-a dla pacjentów z wysokim ryzykiem nieobecności zatwierdzony bez zmian ({who}).":
+    "The SMS draft for patients at high risk of not showing up approved unchanged ({who}).",
+  "Szukaj kraju…": "Search for a country…",
+  "Służbowy e-mail": "Work e-mail",
+  "Ta instalacja nie działa w trybie demo (PRM_DEMO), więc nie zbiera leadów.":
+    "This installation does not run in demo mode (PRM_DEMO), so it collects no leads.",
+  "Ta instalacja nie jest wersją demonstracyjną.": "This installation is not a demo.",
+  "Treść zgody": "Consent text",
+  "Ukryj listę": "Hide the list",
+  "W publicznym demo każdy odwiedzający ma {limit} wywołań modelu językowego na wizytę — ten limit już wykorzystano. Reszta systemu działa dalej, a podsumowania pacjentów przygotowane wcześniej są nadal widoczne.":
+    "In the public demo every visitor has {limit} language model calls per visit — this limit is used up. The rest of the system keeps working, and patient summaries prepared earlier are still shown.",
+  "W publicznym demo ta część jest zamknięta: konta, klucze integracji, ustawienia bezpieczeństwa, eksport i ustawienia, które przetrwałyby nocny reset.":
+    "This part is closed in the public demo: accounts, integration keys, security settings, export, and settings that would outlive the nightly reset.",
+  "Wejdź do demo": "Enter the demo",
+  "Witaj w demo PRM Core": "Welcome to the PRM Core demo",
+  "Wizyty w demo": "Visits to the demo",
+  "Wybierz kierunkowy z listy.": "Choose a dial code from the list.",
+  "Wybierz kraj z listy.": "Choose a country from the list.",
+  "Wyrażam zgodę na przetwarzanie moich danych podanych w formularzu przez {controller} (administrator danych) w celu udostępnienia mi wersji demonstracyjnej PRM Core i kontaktu w sprawie tej prezentacji. Zgodę mogę wycofać w każdej chwili. {policy}":
+    "I consent to {controller} (the data controller) processing the data I give in this form to give me access to the PRM Core demo and to contact me about it. I can withdraw this consent at any time. {policy}",
+  "Wywołania AI: {left} z {limit}.": "AI calls: {left} of {limit} left.",
+  "Za dużo zgłoszeń z tego adresu. Spróbuj ponownie za {minutes} min.":
+    "Too many entries from this address. Try again in {minutes} min.",
+  "Zasady przetwarzania poda administrator danych na prośbę.":
+    "The data controller describes how the data is processed on request.",
+  "Zasady przetwarzania: {url}.": "How the data is processed: {url}.",
+  "Zgoda marketingowa": "Marketing consent",
+  "Zobacz PRM Core w działaniu": "See PRM Core at work",
+  "Zostaw kontakt i wejdź od razu — bez hasła. Pacjenci są fikcyjni, a system pracuje na żywo: przychodzą leady, kończą się wizyty, automatyzacje wysyłają.":
+    "Leave your details and go straight in — no password. The patients are fictional, and the system works live: leads arrive, visits end, automations send.",
+  "brak otwarć e-maili, jest zgoda na SMS.": "no e-mail opens, SMS consent given.",
+  "eksport leadów z demo": "demo leads exported",
+  "operator tej wersji demonstracyjnej": "the operator of this demo",
+  "otwiera wiadomości i klika w linki — e-mail z linkiem wystarczy.":
+    "opens messages and clicks links — an e-mail with a link is enough.",
+  "pacjent nie otworzył żadnego e-maila, a na telefon odpowiadał.":
+    "the patient has opened no e-mail, but answered the phone.",
+  zgoda: "consent",
+  "{firstName}, dane są symulowane — klikaj śmiało.":
+    "{firstName}, the data is simulated — click away.",
+};

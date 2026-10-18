@@ -27,7 +27,7 @@ import {
 import { logStep } from "../engine/log.server";
 import { adminDeleteUserAccount } from "../auth/delete-account.server";
 import { generateTempPassword, hashPassword, verifyPassword } from "../auth/password.server";
-import { ALL_ROLES, isReadOnlyRole } from "../auth/roles";
+import { ALL_ROLES, isDemoVisitorRole, isReadOnlyRole } from "../auth/roles";
 import {
   checkResetToken,
   completePasswordReset,
@@ -539,7 +539,10 @@ export const listUsers = createServerFn({ method: "GET" })
       throw new Error(t("Musisz być zalogowany."));
     }
     const db = getDb();
-    const rows = await db.select().from(users);
+    // The public demo's visitor accounts are not staff: they come from the
+    // entry form, expire on their own, and the people behind them are on the
+    // demo leads list — a user list with hundreds of them would hide the team.
+    const rows = (await db.select().from(users)).filter((u) => !isDemoVisitorRole(u.role));
     return rows.map(({ passwordHash: _passwordHash, ...safeUser }) => safeUser);
   });
 

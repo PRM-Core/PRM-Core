@@ -14,6 +14,7 @@ export type AuditAction =
   | "user.password_reset"
   | "user.phone_set"
   | "contacts.exported"
+  | "demo_leads.exported"
   | "document.downloaded"
   | "document.uploaded"
   | "document.removed"

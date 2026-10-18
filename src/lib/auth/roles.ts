@@ -1,10 +1,11 @@
 import { t, localized } from "@/lib/i18n";
-export type UserRole = "admin" | "marketing" | "reporter";
+export type UserRole = "admin" | "marketing" | "reporter" | "demo";
 
 export const ROLE_LABELS: Record<UserRole, string> = localized(() => ({
   admin: "Administrator",
   marketing: "Marketing",
   reporter: t("Podgląd (reporter)"),
+  demo: t("Gość demo"),
 }));
 
 export const ROLE_DESCRIPTIONS: Record<UserRole, string> = localized(() => ({
@@ -15,8 +16,15 @@ export const ROLE_DESCRIPTIONS: Record<UserRole, string> = localized(() => ({
   reporter: t(
     "Tylko odczyt: kontakty, kampanie, raporty i segmenty. Bez edycji, bez eksportu, bez wysyłek i bez ustawień. Loguje się samym hasłem, bez kodu weryfikacyjnego.",
   ),
+  demo: t(
+    "Odwiedzający publiczne demo: marketing, automatyzacje i PRM_Agent na danych symulowanych. Bez użytkowników, kluczy integracji, ustawień bezpieczeństwa, dziennika zdarzeń, eksportu i listy leadów demo. Konto powstaje z formularza wejściowego i wygasa samo.",
+  ),
 }));
 
+/**
+ * Roles an administrator can give. `demo` is not among them: a visitor
+ * account is created only by the public demo's entry form, never by hand.
+ */
 export const ALL_ROLES: UserRole[] = ["admin", "marketing", "reporter"];
 
 /**
@@ -35,4 +43,13 @@ export const ALL_ROLES: UserRole[] = ["admin", "marketing", "reporter"];
  */
 export function isReadOnlyRole(role: string | null | undefined): boolean {
   return role === "reporter";
+}
+
+/**
+ * A visitor of the public demo (`PRM_DEMO=1`). What such an account may call
+ * is decided on the server, per server function, in `api/visitor-policy.ts`;
+ * hiding menus is only the courtesy on top.
+ */
+export function isDemoVisitorRole(role: string | null | undefined): boolean {
+  return role === "demo";
 }

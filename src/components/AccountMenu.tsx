@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { logoutUser, changePassword, changeName, changePhone } from "@/lib/api/auth.functions";
-import { ROLE_LABELS } from "@/lib/auth/roles";
+import { ROLE_LABELS, isDemoVisitorRole } from "@/lib/auth/roles";
 import { t } from "@/lib/i18n";
 import { LanguageMenuItems } from "@/components/LanguageSwitcher";
 
@@ -35,6 +35,7 @@ export function AccountMenu() {
   const [changeNameOpen, setChangeNameOpen] = useState(false);
   const [changePhoneOpen, setChangePhoneOpen] = useState(false);
 
+  const visitor = isDemoVisitorRole(user?.role);
   const initials = user ? `${user.firstName[0]}${user.lastName[0]}`.toUpperCase() : "?";
   const fullName = user ? `${user.firstName} ${user.lastName}` : t("Nie zalogowano");
 
@@ -69,35 +70,40 @@ export function AccountMenu() {
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={(e) => {
-              e.preventDefault();
-              setTimeout(() => setChangeNameOpen(true), 0);
-            }}
-            className="gap-2 cursor-pointer"
-          >
-            <Pencil className="h-4 w-4" /> {t(" Zmień nazwę")}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={(e) => {
-              e.preventDefault();
-              setTimeout(() => setChangePhoneOpen(true), 0);
-            }}
-            className="gap-2 cursor-pointer"
-          >
-            <Smartphone className="h-4 w-4" />
-            {user?.phone ? t("Zmień numer do weryfikacji") : t("Dodaj numer do weryfikacji")}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={(e) => {
-              e.preventDefault();
-              setTimeout(() => setChangePwOpen(true), 0);
-            }}
-            className="gap-2 cursor-pointer"
-          >
-            <KeyRound className="h-4 w-4" /> {t(" Zmień hasło")}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
+          {/* A demo visitor's account is synthetic and passwordless: nothing to change here. */}
+          {!visitor && (
+            <>
+              <DropdownMenuItem
+                onSelect={(e) => {
+                  e.preventDefault();
+                  setTimeout(() => setChangeNameOpen(true), 0);
+                }}
+                className="gap-2 cursor-pointer"
+              >
+                <Pencil className="h-4 w-4" /> {t(" Zmień nazwę")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={(e) => {
+                  e.preventDefault();
+                  setTimeout(() => setChangePhoneOpen(true), 0);
+                }}
+                className="gap-2 cursor-pointer"
+              >
+                <Smartphone className="h-4 w-4" />
+                {user?.phone ? t("Zmień numer do weryfikacji") : t("Dodaj numer do weryfikacji")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={(e) => {
+                  e.preventDefault();
+                  setTimeout(() => setChangePwOpen(true), 0);
+                }}
+                className="gap-2 cursor-pointer"
+              >
+                <KeyRound className="h-4 w-4" /> {t(" Zmień hasło")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <LanguageMenuItems />
           <DropdownMenuSeparator />
           <DropdownMenuItem

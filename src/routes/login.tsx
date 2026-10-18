@@ -7,6 +7,8 @@ import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AuthLayout } from "@/components/AuthLayout";
+import { DemoEntryForm } from "@/components/demo/DemoEntryForm";
+import { getDemoEntry } from "@/lib/api/demo.functions";
 import {
   loginUser,
   verifyLoginCode,
@@ -46,8 +48,23 @@ export const Route = createFileRoute("/login")({
       },
     ],
   }),
-  component: LoginPage,
+  // `/login?admin` keeps the plain sign-in on a public demo, for the operator.
+  validateSearch: (search: Record<string, unknown>): { admin?: string } =>
+    search.admin === undefined ? {} : { admin: String(search.admin) },
+  loader: () => getDemoEntry(),
+  component: LoginOrDemoEntry,
 });
+
+/**
+ * On a public demo (`PRM_DEMO=1`) the front door is the lead form, not the
+ * sign-in; everywhere else, and with `?admin`, it is the sign-in as always.
+ */
+function LoginOrDemoEntry() {
+  const entry = Route.useLoaderData();
+  const { admin } = Route.useSearch();
+  if (entry.demo && admin === undefined) return <DemoEntryForm config={entry} />;
+  return <LoginPage />;
+}
 
 const loginSchema = () =>
   z.object({

@@ -1,25 +1,47 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, like, lt } from "drizzle-orm";
 import { getDb } from "../db/client.server";
-import { contactVisits, contacts, emailEvents, emailSends } from "../db/schema";
+import {
+  contactNotes,
+  contactVisits,
+  contacts,
+  emailEvents,
+  emailSends,
+  engineLog,
+} from "../db/schema";
 import { processLead } from "../leads/lead-intake.server";
 import { processBooking } from "../visits/booking-intake.server";
-import { announceVisitState } from "../booking-system/visits-import.server";
+import { announceVisitState, applyVisits } from "../booking-system/visits-import.server";
 import { NO_SHOW_GRACE_MS } from "../booking-system/status";
 import { recordEmailClick, recordEmailOpen } from "../email/tracking-events.server";
 import { recordInboundMessage } from "../inbox/inbox.server";
+import { addNote } from "../notes/notes.server";
+import { emitEvent } from "../engine/events.server";
 import { demoOutbox, ensureDemoOutbox } from "./outbox.server";
-import { nextPersonNumber, noShowChance, warsawAt } from "./seed.server";
+import { nextPersonNumber, noShowChance, templateId, warsawAt } from "./seed.server";
 import {
+  DEMO_BOOKING_SYSTEM_NAME,
   DEMO_DOCTORS,
-  DEMO_SERVICES,
+  DEMO_DOCTOR_SYSTEM_IDS,
   DEMO_SITES,
   LEAD_SOURCES,
+  NPS_COMMENTS,
   PATIENT_REPLIES,
   hashUnit,
   pickOne,
+  pickService,
+  serviceByTitle,
   syntheticPerson,
 } from "./synthetic";
+import {
+  ABANDONED_TAG,
+  NEW_PATIENT_TAG,
+  NPS_FIELD,
+  VACCINATION_TAG,
+  VACCINATION_VARIANTS,
+} from "./scenarios";
+import { warsawDay } from "../visits/warsaw-time";
+import { t } from "@/lib/i18n";
 
 /**
  * The demo simulator — one step of a clinic's day, run on the engine clock.
@@ -43,29 +65,61 @@ const DAY = 24 * 60 * MIN;
 export interface SimulatorStep {
   leads: number;
   bookings: number;
+  phoneBookings: number;
+  synced: number;
+  abandoned: number;
   completed: number;
   noShows: number;
   cancelled: number;
   opens: number;
   clicks: number;
   replies: number;
+  surveys: number;
+  vaccinationInvites: number;
+  vaccinationBookings: number;
 }
 
 const empty = (): SimulatorStep => ({
   leads: 0,
   bookings: 0,
+  phoneBookings: 0,
+  synced: 0,
+  abandoned: 0,
   completed: 0,
   noShows: 0,
   cancelled: 0,
   opens: 0,
   clicks: 0,
   replies: 0,
+  surveys: 0,
+  vaccinationInvites: 0,
+  vaccinationBookings: 0,
 });
 
-/** Per-step chances — at the default 30 s step, a lead and a booking every 3–4 minutes. */
-export const RATES = { lead: 0.15, booking: 0.18, cancel: 0.04, reply: 0.1 };
+/**
+ * Per-step chances. At the default 30 s step something a visitor can see —
+ * a lead, a booking, a reply, a campaign invite — happens about every
+ * minute, and the engine's answers (messages in the demo outbox) follow.
+ */
+export const RATES = {
+  lead: 0.18,
+  booking: 0.14,
+  phone: 0.07,
+  sync: 0.07,
+  abandoned: 0.04,
+  cancel: 0.04,
+  reply: 0.1,
+  vaccinationInvite: 0.08,
+};
 
-/** A new lead, as an ad form would post it to the lead webhook. */
+/** Of those who got the NPS e-mail, how many answer — and of the A/B e-mails, how many book. */
+export const SURVEY_ANSWER_RATE = 0.45;
+export const VACCINATION_BOOKING_RATE: Record<string, number> = {
+  [VACCINATION_VARIANTS.a]: 0.14,
+  [VACCINATION_VARIANTS.b]: 0.32,
+};
+
+/** A new lead, as an ad form or the website's form would post it to the lead webhook. */
 async function newLead(r: () => number): Promise<boolean> {
   const p = syntheticPerson(r, await nextPersonNumber(), false);
   const src = pickOne(r, LEAD_SOURCES);
@@ -77,22 +131,51 @@ async function newLead(r: () => number): Promise<boolean> {
     source: src.source,
     medium: src.medium,
     campaign: src.campaign,
+    activity: src.activity,
     status: "Lead",
-    tags: src.source === "Meta" ? "meta-lead" : "",
+    tags: src.source === "Facebook Ads" ? "meta-lead" : "",
     consentEmail: true,
     consentSms: r() > 0.1,
   });
   return reply.status === 200;
 }
 
+/** Somebody starts booking online and leaves halfway — the AI Agent's automation picks it up. */
+async function abandonedBooking(r: () => number): Promise<boolean> {
+  const p = syntheticPerson(r, await nextPersonNumber(), false);
+  const svc = pickService(r);
+  const reply = await processLead({
+    first_name: p.firstName,
+    last_name: p.lastName,
+    email: p.email,
+    phone: p.phone,
+    source: "Rezerwacja online",
+    medium: "www",
+    campaign: "",
+    activity: "Rezerwacja online — niedokończona",
+    details: svc.title,
+    status: "Lead",
+    tags: ABANDONED_TAG,
+    consentEmail: true,
+    consentSms: r() > 0.2,
+  });
+  return reply.status === 200;
+}
+
 /**
- * A booking, as the booking system would post it: for a returning patient
- * now and then, otherwise for somebody new. A third of them start within
- * the next two and a half hours, so a visitor sees visits end, too.
+ * A booking, as the booking system would post it: online or taken by phone
+ * at the front desk, for a returning patient now and then, otherwise for
+ * somebody new. A third of them start within the next two and a half hours,
+ * so a visitor sees visits end, too.
  */
-async function newBooking(r: () => number, now: number): Promise<boolean> {
+async function newBooking(
+  r: () => number,
+  now: number,
+  channel: "online" | "phone",
+): Promise<boolean> {
   const db = getDb();
   let who: { firstName: string; lastName: string; email: string; phone: string; pesel: string };
+  let isNew = false;
   if (r() < 0.35) {
     const pool = await db.select().from(contacts).orderBy(desc(contacts.createdAt)).limit(80);
     const known = pool.filter((c) => c.email || c.phone);
@@ -107,8 +190,9 @@ async function newBooking(r: () => number, now: number): Promise<boolean> {
     };
   } else {
     who = syntheticPerson(r, await nextPersonNumber());
+    isNew = true;
   }
-  const svc = pickOne(r, DEMO_SERVICES);
+  const svc = pickService(r);
   let startsAt: number;
   if (r() < 0.35) {
     startsAt = Math.ceil((now + (40 + r() * 110) * MIN) / (10 * MIN)) * 10 * MIN;
@@ -121,11 +205,14 @@ async function newBooking(r: () => number, now: number): Promise<boolean> {
     );
   }
   const iso = new Date(startsAt).toISOString();
+  const tags = [svc.specialization.toLowerCase()];
+  if (isNew) tags.push(NEW_PATIENT_TAG);
   const result = await processBooking({
     imie: who.firstName,
     nazwisko: who.lastName,
     telefon: who.phone,
-    email: who.email,
+    // A phone booking often comes without an e-mail address.
+    email: channel === "phone" && isNew && r() < 0.5 ? "" : who.email,
     pesel: who.pesel,
     usluga: svc.title,
     lekarz: DEMO_DOCTORS[pickOne(r, svc.doctors)],
@@ -134,15 +221,67 @@ async function newBooking(r: () => number, now: number): Promise<boolean> {
     visitAt: iso,
     cena: svc.price,
     idx_terminu: 100_000 + Math.floor(r() * 899_999_999),
-    tagi: [svc.specialization.toLowerCase()],
+    tagi: tags,
     zgoda_email: true,
     zgoda_sms: r() > 0.15,
     zgoda_profilowanie: true,
     zgoda_regulamin: true,
     zgoda_marketingowa: r() > 0.3,
-    source: "Rejestracja online",
+    source: channel === "phone" ? "Telefon" : "Rejestracja online",
   });
   return result.ok;
+}
+
+/** The demo's booking system, as the import sees it — named generically, never a vendor. */
+const DEMO_SYSTEM = { id: "demo", name: DEMO_BOOKING_SYSTEM_NAME, historyIsComplete: false };
+
+/**
+ * A visit booked at the front desk reaches PRM Core the way a booking
+ * system's sync brings it: by the system's IDs of the patient, doctor and
+ * service, through the same import a clinic's sync uses (`applyVisits`),
+ * which names the doctor and the service from the doctors table.
+ */
+async function syncedVisit(r: () => number, now: number): Promise<boolean> {
+  const db = getDb();
+  const pool = await db
+    .select({ id: contacts.id, patientId: contacts.externalPatientId })
+    .from(contacts)
+    .where(and(eq(contacts.status, "patient"), isNotNull(contacts.externalPatientId)))
+    .limit(300);
+  if (pool.length === 0) return false;
+  const who = pickOne(r, pool);
+  const svc = pickService(r);
+  const doctorIndex = pickOne(r, svc.doctors);
+  const startsAt = warsawAt(
+    now,
+    1 + Math.floor(r() * 10),
+    8 + Math.floor(r() * 10),
+    pickOne(r, [0, 20, 40]),
+  );
+  const local = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Warsaw",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(startsAt));
+  const result = await applyVisits(
+    DEMO_SYSTEM,
+    who.id,
+    [
+      {
+        id: 50_000_000 + Math.floor(r() * 49_999_999),
+        patientId: who.patientId ?? 0,
+        doctorId: DEMO_DOCTOR_SYSTEM_IDS[doctorIndex],
+        serviceId: svc.systemId,
+        date: warsawDay(startsAt),
+        time: local,
+        state: "booked",
+        price: svc.price,
+      },
+    ],
+    now,
+  );
+  return result.ok && result.added > 0;
 }
 
 /**
@@ -318,6 +457,171 @@ async function reply(r: () => number, now: number): Promise<boolean> {
   return true;
 }
 
+/**
+ * Patients answer the NPS e-mail the engine sent them, a few minutes later —
+ * the score into the survey's contact field, the answers as a note, a
+ * `survey.submitted` event for the automations, and the inbox, as the
+ * survey collector records them. Who answers, and how, is fixed by the
+ * message's token.
+ */
+async function answerSurveys(now: number, out: SimulatorStep): Promise<void> {
+  const db = getDb();
+  const sent = await db
+    .select()
+    .from(emailSends)
+    .where(
+      and(
+        eq(emailSends.contentItemId, templateId("Ankieta NPS po wizycie")),
+        gt(emailSends.sentAt, now - 6 * 60 * MIN),
+      ),
+    )
+    .limit(50);
+  for (const s of sent) {
+    if (hashUnit(`${s.token}:nps`) >= SURVEY_ANSWER_RATE) continue;
+    const at = s.sentAt + (3 + hashUnit(`${s.token}:nps-delay`) * 20) * MIN;
+    if (now < at) continue;
+    const c = await db.select().from(contacts).where(eq(contacts.email, s.toEmail)).get();
+    if (!c) continue;
+    const already = await db
+      .select({ id: contactNotes.id })
+      .from(contactNotes)
+      .where(
+        and(
+          eq(contactNotes.contactId, c.id),
+          eq(contactNotes.source, "survey"),
+          gt(contactNotes.createdAt, s.sentAt),
+        ),
+      )
+      .get();
+    if (already) continue;
+    const x = hashUnit(`${s.token}:score`);
+    const score =
+      x < 0.2 ? Math.floor(x * 35) : x < 0.45 ? 7 + Math.round(x) : 9 + Math.round(x - 0.45);
+    const kind = score <= 6 ? "detractor" : score <= 8 ? "passive" : "promoter";
+    const list = NPS_COMMENTS[kind];
+    const comment = list[Math.floor(hashUnit(`${s.token}:comment`) * list.length) % list.length];
+    await db
+      .update(contacts)
+      .set({ customFields: { ...(c.customFields ?? {}), [NPS_FIELD]: String(score) } })
+      .where(eq(contacts.id, c.id));
+    const body = `• ${t("Jak bardzo polecił(a)byś nas znajomym? (0–10)")}\n  ${score}\n• ${t("Co możemy poprawić?")}\n  ${comment}`;
+    await addNote({
+      contactId: c.id,
+      text: t("Odpowiedzi z ankiety (pop-up):\n{body}", { body }),
+      source: "survey",
+    });
+    await emitEvent({
+      type: "survey.submitted",
+      contactId: c.id,
+      payload: { answers: "2", first: String(score) },
+    });
+    await recordInboundMessage({
+      contactId: c.id,
+      channel: "survey",
+      subject: t("Ankieta"),
+      body,
+      source: "survey",
+      externalId: `demo-nps-${s.token}`,
+      occurredAt: now,
+    });
+    out.surveys++;
+  }
+}
+
+/**
+ * The autumn vaccination campaign takes in another patient: the front desk
+ * tags them, and the tag starts the automation that splits them A/B.
+ */
+async function inviteToVaccination(r: () => number): Promise<boolean> {
+  const db = getDb();
+  const pool = await db
+    .select({ id: contacts.id, tags: contacts.tags, email: contacts.email })
+    .from(contacts)
+    .where(eq(contacts.status, "patient"))
+    .limit(400);
+  const open = pool.filter((c) => c.email && !(c.tags ?? []).includes(VACCINATION_TAG));
+  if (open.length === 0) return false;
+  const c = pickOne(r, open);
+  await db
+    .update(contacts)
+    .set({ tags: [...(c.tags ?? []), VACCINATION_TAG] })
+    .where(eq(contacts.id, c.id));
+  await emitEvent({
+    type: "contact.tag_added",
+    contactId: c.id,
+    payload: { tag: VACCINATION_TAG },
+  });
+  return true;
+}
+
+/**
+ * Some of those who got a vaccination e-mail book — more of them after
+ * variant B, so the split's result means something. Read from the engine's
+ * own log of which variant each run took.
+ */
+async function bookVaccinations(r: () => number, now: number, out: SimulatorStep): Promise<void> {
+  const db = getDb();
+  const picks = await db
+    .select()
+    .from(engineLog)
+    .where(
+      and(
+        eq(engineLog.automationId, "demo-auto-vaccination"),
+        eq(engineLog.kind, "condition"),
+        like(engineLog.detail, '%"variant":%'),
+        gt(engineLog.createdAt, now - 6 * 60 * MIN),
+      ),
+    )
+    .limit(50);
+  const flu = serviceByTitle("Szczepienie przeciw grypie");
+  if (!flu) return;
+  for (const p of picks) {
+    if (!p.runId || !p.contactId) continue;
+    const rate = VACCINATION_BOOKING_RATE[p.detail?.variant ?? ""] ?? 0;
+    if (hashUnit(`${p.runId}:book`) >= rate) continue;
+    if (now < p.createdAt + (5 + hashUnit(`${p.runId}:delay`) * 40) * MIN) continue;
+    const has = await db
+      .select({ id: contactVisits.id })
+      .from(contactVisits)
+      .where(
+        and(
+          eq(contactVisits.contactId, p.contactId),
+          eq(contactVisits.title, flu.title),
+          gt(contactVisits.createdAt, p.createdAt),
+        ),
+      )
+      .get();
+    if (has) continue;
+    const c = await db.select().from(contacts).where(eq(contacts.id, p.contactId)).get();
+    if (!c) continue;
+    const startsAt = warsawAt(
+      now,
+      1 + Math.floor(r() * 6),
+      8 + Math.floor(r() * 9),
+      pickOne(r, [0, 20, 40]),
+    );
+    const result = await processBooking({
+      imie: c.firstName,
+      nazwisko: c.lastName,
+      telefon: c.phone,
+      email: c.email,
+      usluga: flu.title,
+      lekarz: DEMO_DOCTORS[pickOne(r, flu.doctors)],
+      specjalizacja: flu.specialization,
+      placowka: pickOne(r, DEMO_SITES),
+      visitAt: new Date(startsAt).toISOString(),
+      cena: flu.price,
+      idx_terminu: 100_000 + Math.floor(r() * 899_999_999),
+      tagi: ["szczepienia"],
+      zgoda_email: true,
+      zgoda_sms: c.consentSms === 1,
+      zgoda_regulamin: true,
+      source: "Rejestracja online",
+    });
+    if (result.ok) out.vaccinationBookings++;
+  }
+}
+
 /** One step. `r` is the randomness — `Math.random` live, a seeded generator in tests. */
 export async function simulateStep(
   now = Date.now(),
@@ -326,9 +630,15 @@ export async function simulateStep(
   const out = empty();
   await resolveVisits(now, out);
   await engage(now, out);
+  await answerSurveys(now, out);
+  await bookVaccinations(r, now, out);
   if (r() < RATES.lead && (await newLead(r))) out.leads++;
-  if (r() < RATES.booking && (await newBooking(r, now))) out.bookings++;
+  if (r() < RATES.booking && (await newBooking(r, now, "online"))) out.bookings++;
+  if (r() < RATES.phone && (await newBooking(r, now, "phone"))) out.phoneBookings++;
+  if (r() < RATES.sync && (await syncedVisit(r, now))) out.synced++;
+  if (r() < RATES.abandoned && (await abandonedBooking(r))) out.abandoned++;
   if (r() < RATES.cancel && (await cancelOne(r, now))) out.cancelled++;
   if (r() < RATES.reply && (await reply(r, now))) out.replies++;
+  if (r() < RATES.vaccinationInvite && (await inviteToVaccination(r))) out.vaccinationInvites++;
   return out;
 }

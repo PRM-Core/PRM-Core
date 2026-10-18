@@ -126,13 +126,34 @@ export async function getAiConfig(): Promise<ResolvedAiConfig> {
   const { model } = await activeLocalModel();
   if (mode === "local")
     return {
-      provider: withRedaction(localProvider),
+      provider: await withVisitorBudget(withRedaction(localProvider)),
       providerId: "local",
       model,
       dailyLimitUsd,
       mode,
     };
   return { provider: disabledProvider("local"), providerId: "local", model, dailyLimitUsd, mode };
+}
+
+/**
+ * In a public demo, a visitor's request counts every completion against the
+ * visitor's budget (`demo/visitor-context.server.ts`) and is refused once it
+ * is spent. Outside a visitor's request — every engine step, the summaries
+ * written ahead of a visit — the provider is returned as it is.
+ */
+async function withVisitorBudget(provider: AiProvider): Promise<AiProvider> {
+  const { currentVisitor, takeVisitorModelCall } = await import("../demo/visitor-context.server");
+  const visitor = currentVisitor();
+  if (!visitor) return provider;
+  return {
+    id: provider.id,
+    supportsWebSearch: provider.supportsWebSearch,
+    complete: (input: AiCompleteInput) => {
+      const budget = takeVisitorModelCall(visitor.userId);
+      if (budget.over) return Promise.reject(new AiProviderError(budget.reason, provider.id));
+      return provider.complete(input);
+    },
+  };
 }
 
 /**
@@ -189,6 +210,14 @@ export interface LimitState {
 
 /** The installation's daily model runs against its limit. */
 export async function isOverDailyLimit(): Promise<LimitState> {
+  // A demo visitor whose own budget is spent hears that first: every feature
+  // already checks this before calling the model and says why it did not.
+  const { currentVisitor, visitorBudget } = await import("../demo/visitor-context.server");
+  const visitor = currentVisitor();
+  if (visitor) {
+    const own = visitorBudget(visitor.userId);
+    if (own.over) return own;
+  }
   const row = await getOrCreateRow();
   const limit = row?.dailyCallLimit ?? 2000;
   const used = await getCallsToday();

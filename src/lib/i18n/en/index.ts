@@ -56,6 +56,7 @@ import { engineQueue } from "./engine-queue";
 import { keyRotation } from "./key-rotation";
 import { audit } from "./audit";
 import { demo } from "./demo";
+import { demoPublic } from "./demo-public";
 
 export const EN_PARTS: Record<string, Record<string, string>> = {
   shell,
@@ -110,6 +111,7 @@ export const EN_PARTS: Record<string, Record<string, string>> = {
   keyRotation,
   audit,
   demo,
+  demoPublic,
 };
 
 /**

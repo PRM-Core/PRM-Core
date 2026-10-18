@@ -2,7 +2,7 @@ import { AuthenticatorCard } from "@/components/settings/AuthenticatorCard";
 import { AuditLogCard } from "@/components/settings/AuditLogCard";
 import { StatusesCard } from "@/components/settings/StatusesCard";
 import { EmailSendersCard } from "@/components/settings/EmailSendersCard";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { redirect, createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   Bell,
@@ -30,11 +30,16 @@ import { DomainTab } from "@/components/settings/DomainTab";
 import { UsersTab } from "@/components/settings/UsersTab";
 import { AgentTab } from "@/components/settings/AgentTab";
 import { DataFieldsTab } from "@/components/settings/DataFieldsTab";
-import { ROLE_LABELS, ROLE_DESCRIPTIONS } from "@/lib/auth/roles";
+import { ROLE_LABELS, ROLE_DESCRIPTIONS, isDemoVisitorRole } from "@/lib/auth/roles";
 import { versionLabel } from "@/lib/version";
 import { t as tr, localized } from "@/lib/i18n";
 
 export const Route = createFileRoute("/settings")({
+  // Closed to the public demo's visitors: the functions behind it refuse them
+  // anyway (visitor-policy.ts), so the screen would be a row of errors.
+  beforeLoad: ({ context }) => {
+    if (isDemoVisitorRole(context.user?.role)) throw redirect({ to: "/" });
+  },
   head: () => ({ meta: [{ title: tr("Settings — PRM Core") }] }),
   component: SettingsPage,
 });

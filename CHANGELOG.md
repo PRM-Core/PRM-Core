@@ -8,6 +8,103 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.30.0] — Publiczne demo: formularz wejściowy, konto gościa i żywa symulacja
+
+Wersja demonstracyjna z 2.27.0 była gotowa do pokazania, ale nie do
+wystawienia publicznie: wejście wymagało konta, a dane pokazywały kilka
+automatyzacji i trzy segmenty. Teraz demo może stać pod własnym adresem.
+Odwiedzający zostawia dane i wchodzi od razu, a w kilka minut widzi to, co
+w PRM Core najmocniejsze.
+
+- **Formularz zamiast logowania** (tylko przy `PRM_DEMO=1`): imię, nazwisko,
+  e-mail, telefon z wyszukiwaną listą kierunkowych (domyślnie +48),
+  stanowisko, placówka, kraj; obowiązkowa zgoda na przetwarzanie danych
+  i osobna, niezaznaczona zgoda marketingowa. Administrator danych i adres
+  polityki prywatności pochodzą z `.env` (`PRM_DEMO_CONTROLLER`,
+  `PRM_DEMO_PRIVACY_URL`) — w repozytorium nie ma żadnej firmy. Walidacja na
+  serwerze (zod), ukryte pole-pułapka na boty, limit ośmiu zgłoszeń z jednego
+  adresu na kwadrans (ten sam ogranicznik co przy logowaniu), bez CAPTCHA.
+  Logowanie administratora zostaje pod `/login?admin`.
+- **Leady z demo w trwałej tabeli** `demo_leads` (migracja 0089, wyłącznie
+  dodająca): jeden wiersz na adres e-mail, z treścią obu zgód w brzmieniu,
+  które widział odwiedzający, i licznikiem wizyt. **Nocny reset jej nie
+  czyści** — jest na liście tabel zachowywanych, reset odmawia pracy, gdyby
+  kiedyś z niej wypadła, i sprawdza po czyszczeniu, że żaden lead nie zniknął.
+  Administrator widzi listę „Leady z demo” (odnośnik w pasku demo) z eksportem
+  CSV; każdy eksport trafia do dziennika zdarzeń administracyjnych.
+- **Konto gościa (rola `demo`)** zakładane przy wejściu i logowane bez hasła,
+  z wymyślonym imieniem i adresem w domenie `demo.invalid` — nigdy z danymi
+  odwiedzającego, bo demo jest wspólne i nazwę konta widzą inni. Wygasa po
+  `PRM_DEMO_VISITOR_HOURS` (domyślnie 8 h) razem z sesją. Gość ma marketing,
+  silnik i PRM_Agenta: karty pacjentów, segmenty, automatyzacje, kampanie,
+  skrzynkę, raporty, Design Studio. Nie ma użytkowników i ról, haseł i drugiego
+  składnika, kluczy integracji, dziennika zdarzeń, eksportu kontaktów ani
+  leadów z demo, ani niczego, co przetrwałoby nocny reset (statusy, pola,
+  treść zgód, własne raporty, media, feedy, nadawcy, okno wysyłki), ani
+  masowego usuwania, importu i wgrywania plików.
+- **Ograniczenie na serwerze, z założenia zamknięte.** Obie bramki funkcji
+  serwerowych (`requireUser`, `allowReporter`) pytają `api/visitor-policy.ts`:
+  gość może wywołać funkcję tylko z pliku wpisanego jako otwarty i tylko
+  spoza listy zamkniętych. Nowy plik jest dla gościa zamknięty, dopóki ktoś
+  go świadomie nie sklasyfikuje — test `visitor-policy.test.ts` nie przejdzie,
+  dopóki każdy plik nie jest przypisany, a każda funkcja w otwartym pliku
+  o nazwie brzmiącej groźnie (eksport, sekret, użytkownik, upload…) nie
+  została przejrzana. Menu ukrywa Integracje, Ustawienia i zmianę hasła
+  i numeru — to tylko uprzejmość, nie zabezpieczenie. Lista użytkowników
+  i przypisań w skrzynce nie pokazuje kont gości.
+- **AI w publicznym demo.** Każdy gość ma limit wywołań modelu
+  (`PRM_DEMO_AI_CALLS_PER_VISITOR`, domyślnie 20) obok dziennego limitu
+  instalacji; liczy się każde wywołanie w jego żądaniu, niezależnie od
+  funkcji. Po wyczerpaniu funkcje mówią to wprost, reszta działa. Podsumowania
+  pacjentów przygotowywane w tle (2.29.0) nie obciążają nikogo. Przy
+  `PRM_AI_MODE=off` pasek demo mówi, że AI jest wyłączone, węzeł Agenta AI
+  idzie pierwszą ścieżką, triaż działa na regułach.
+- **Pierwsze kroki dla gościa:** na pulpicie lista siedmiu rzeczy wartych
+  zobaczenia (PRM_Agent, konwersja automatyzacji, triaż, segmenty, raporty,
+  karta pacjenta, „co system by wysłał”), odhaczana przy kliknięciu
+  i możliwa do ukrycia; pasek pokazuje, ile wywołań AI zostało.
+- **Bogatszy seed:** około 250 osób, dziewięciu lekarzy z identyfikatorami
+  systemu rezerwacji, jedenaście usług (także pediatria, ginekologia,
+  szczepienia, pakiet 40+), trzy filie; jedenaście segmentów z członkami
+  (nowi pacjenci, recall kardiologiczny, ryzyko nieobecności, leady bez wizyty
+  po 48 h, VIP, porzucone rezerwacje, profilaktyka 40+, szczepienia sezonowe,
+  rodzice, niezadowoleni NPS ≤ 6, leady z Facebooka); dwanaście automatyzacji
+  z celem — powitanie leada (e-mail, po dwóch dniach bez rezerwacji SMS
+  i tag), przypomnienie z SMS-em, gdy e-mail nieotwarty, nieobecność z nowym
+  terminem, odwołanie, NPS po wizycie, rozgałęzienie NPS (alert i przeprosiny
+  dla krytyków, prośba o opinię dla promotorów), recall kardiologiczny
+  i dermatologiczny, urodziny, win-back, jesienna kampania szczepień z testem
+  A/B i porzucona rezerwacja, w której kanał wybiera węzeł Agenta AI.
+  Okno wysyłki 7:00–21:00 i limit dwóch wiadomości marketingowych tygodniowo
+  działają widocznie.
+- **Cztery tygodnie historii zapisane tak, jak zapisuje je silnik:**
+  przebiegi ze ścieżkami, warianty testu i wybory agenta w dzienniku,
+  e-maile z otwarciami i kliknięciami, zdarzenia celu, wizyty, odpowiedzi
+  ankiet z oceną w polu „Ocena NPS”, dwie kampanie (newsletter do segmentu
+  40+ i SMS do zaszczepionych w poprzednim sezonie), decyzje rejestracji
+  w dzienniku agenta. Od pierwszej minuty lista automatyzacji ma konwersję,
+  test A/B ma werdykt, raport finansowy ma przychód, koszt nieobecności
+  i koszt komunikacji. Wszystkie listy i rekomendacje PRM_Agenta mają
+  pokrycie (sprawdzone na wielu dniach seeda).
+- **Symulator pokazuje więcej:** leady z Facebooka, Google i strony
+  z nazwą formularza, porzucone rezerwacje, rezerwacje online i telefoniczne,
+  wizyty przychodzące synchronizacją z systemu rezerwacji (import
+  `applyVisits` po identyfikatorach lekarza i usługi), odpowiedzi na ankietę
+  NPS kilka minut po e-mailu, zaproszenia do kampanii szczepień i rezerwacje
+  szczepień zależne od wariantu. Coś widocznego dzieje się mniej więcej co
+  minutę. Mówimy „system rezerwacji” — bez nazwy żadnego dostawcy.
+- **Dokumentacja:** `docs/DEMO.md` opisuje formularz, rolę gościa, AI
+  w demo i uruchomienie pod domeną (reverse proxy z TLS, zmienne `.env`,
+  osobna baza, nigdy na instalacji placówki; adres przykładowy `demo.example`).
+- Powiadomienia o nowych leadach nie wychodzą — tryb demo nadal blokuje każdą
+  wysyłkę, bez wyjątków.
+- Testy bez sieci: walidacja formularza, pułapka, limit zgłoszeń, jeden lead
+  na adres, konto gościa (rola, syntetyczne dane, wygaśnięcie), eksport CSV,
+  limit wywołań modelu na gościa i tryb `off`, polityka gościa (klasyfikacja
+  plików, zamknięte i otwarte funkcje), leady i konta po resecie, segmenty,
+  konwersje, zwycięzca testu A/B, kampanie, finanse, dziennik decyzji, każdy
+  rodzaj zdarzenia symulatora w sześciu godzinach ruchu.
+
 ## [2.29.0] — Podsumowanie pacjenta od razu, bez czekania na model
 
 Podsumowanie PRM_Agenta na karcie pacjenta trwało na modelu lokalnym około

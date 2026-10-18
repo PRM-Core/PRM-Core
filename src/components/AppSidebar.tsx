@@ -1,4 +1,4 @@
-import { isReadOnlyRole } from "@/lib/auth/roles";
+import { isDemoVisitorRole, isReadOnlyRole } from "@/lib/auth/roles";
 import {
   Link,
   useNavigate,
@@ -130,7 +130,9 @@ export function AppSidebar() {
   const initials = user ? `${user.firstName[0]}${user.lastName[0]}`.toUpperCase() : "?";
   const fullName = user ? `${user.firstName} ${user.lastName}` : "Nie zalogowano";
 
-  const podglad = isReadOnlyRole(user?.role);
+  // A demo visitor, like the preview account, has nothing to do on screens
+  // whose functions expose configuration and integration secrets.
+  const podglad = isReadOnlyRole(user?.role) || isDemoVisitorRole(user?.role);
   const renderGroup = (label: string, items: Array<(typeof system)[number]>) => (
     <SidebarGroup>
       <SidebarGroupLabel>{label}</SidebarGroupLabel>

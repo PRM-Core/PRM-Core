@@ -1937,6 +1937,49 @@ export const contactSummaries = sqliteTable("contact_summaries", {
   createdAt: integer("created_at").notNull(),
 });
 
+/**
+ * People who asked to see a public demo (`PRM_DEMO=1`) through its entry
+ * form — prospective clients, not patients. **The only real personal data on
+ * a demo installation**, so it lives apart from everything the demo shows:
+ * the nightly reset never empties this table (`KEEP_TABLES` and the check
+ * after the wipe in `demo/seed.server.ts`), visitors never read it (the
+ * visitor policy closes every function that does), and only an
+ * administrator sees the list and its CSV export.
+ *
+ * One row per e-mail address: a returning visitor updates their row and
+ * raises `visits`. The consent texts are stored as the visitor saw them,
+ * because the wording comes from `.env` and may change later.
+ */
+export const demoLeads = sqliteTable(
+  "demo_leads",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull().unique(),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    /** E.164-like: `+48 000111222` — the dial code, a space, the digits. */
+    phone: text("phone").notNull(),
+    /** ISO 3166-1 alpha-2 of the dial code chosen. */
+    phoneCountry: text("phone_country").notNull().default(""),
+    position: text("position").notNull(),
+    facility: text("facility").notNull(),
+    /** ISO 3166-1 alpha-2. */
+    country: text("country").notNull(),
+    /** The processing consent, as worded on the form; always given — the form refuses without it. */
+    consentText: text("consent_text").notNull(),
+    marketingConsent: integer("marketing_consent").notNull().default(0),
+    /** The marketing consent as worded, also when not given — what the visitor declined. */
+    marketingText: text("marketing_text").notNull().default(""),
+    locale: text("locale").notNull().default(""),
+    visits: integer("visits").notNull().default(1),
+    /** The visitor account of the latest visit; the account itself expires, the lead stays. */
+    lastUserId: text("last_user_id"),
+    createdAt: integer("created_at").notNull(),
+    lastSeenAt: integer("last_seen_at").notNull(),
+  },
+  (t) => [index("idx_demo_leads_created").on(t.createdAt)],
+);
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Session = typeof sessions.$inferSelect;

@@ -18,6 +18,10 @@ export const PUBLIC_SERVER_FNS: Record<string, string> = {
   askPasswordReset: "Starts a password reset; answers the same whether the address exists or not.",
   verifyResetToken: "Checks a reset link's token before the form is shown.",
   finishPasswordReset: "Sets a new password with a valid, single-use reset token.",
+  getDemoEntry:
+    "The public demo's entry form needs its consent texts before anyone signs in; outside PRM_DEMO=1 it returns only that this is no demo.",
+  submitDemoLead:
+    "The public demo's entry form: works only with PRM_DEMO=1, throttled per client address, honeypot, server-side validation; signs in a restricted, expiring visitor account.",
   setMyLocale:
     "Switches the interface language (a cookie) on the sign-in page; saved to the account only when signed in.",
 };
