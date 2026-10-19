@@ -1710,7 +1710,7 @@ export const marketingTouches = sqliteTable(
 );
 
 /** The only provider: a model endpoint inside the clinic's perimeter. Older rows may still say "anthropic" — the value is not read. */
-export type AiProviderId = "local";
+export type AiProviderId = "local" | "demo-claude";
 
 /**
  * Which LLM the PRM_Agent runs on, and how much it may spend per day.

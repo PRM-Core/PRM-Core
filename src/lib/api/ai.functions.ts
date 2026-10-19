@@ -75,8 +75,8 @@ export const saveDailyCallLimitFn = createServerFn({ method: "POST" })
   });
 
 export interface ModelQueueView {
-  /** "off" when this installation runs without a model. */
-  mode: "local" | "off";
+  /** "off" when this installation runs without a model; "demo-claude" only on the public demo. */
+  mode: AiMode;
   running: number;
   waiting: number;
   /** The caller's place in line (1 = next); null when not waiting. */
@@ -95,7 +95,7 @@ export const getModelQueueStatus = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<ModelQueueView> => {
     const { queueStatus } = await import("../ai/model-queue.server");
     return {
-      mode: aiMode() === "off" ? "off" : "local",
+      mode: aiMode(),
       ...queueStatus(context.user.id),
     };
   });

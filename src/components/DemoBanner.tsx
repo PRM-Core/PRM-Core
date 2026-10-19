@@ -50,6 +50,13 @@ export function DemoBanner() {
                 })}
           </span>
         )}
+        {status.aiMode === "demo-claude" && (
+          <span className="basis-full text-xs text-muted-foreground">
+            {t(
+              "AI w tym demo działa na modelu Claude (Anthropic), bo wszystkie dane są syntetyczne. W placówce PRM_Agent działa na modelu w jej własnej sieci — dane pacjentów jej nie opuszczają.",
+            )}
+          </span>
+        )}
         <Link to="/demo" className="font-medium underline underline-offset-2">
           {t("Zobacz, co system by wysłał")}
         </Link>

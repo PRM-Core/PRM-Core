@@ -163,4 +163,23 @@ export const demoPublic: Record<string, string> = {
     "{name} — a lead from “{source}” since {since}, no visit yet.",
   "{name} — pacjent od {since}, {n} odbytych wizyt.":
     "{name} — a patient since {since}, {n} visits completed.",
+  "AI w tym demo działa na modelu Claude (Anthropic), bo wszystkie dane są syntetyczne. W placówce PRM_Agent działa na modelu w jej własnej sieci — dane pacjentów jej nie opuszczają.":
+    "The AI in this demo runs on Claude (Anthropic) because all the data is synthetic. In a clinic, PRM_Agent runs on a model inside the clinic's own network — patient data never leaves it.",
+  "Brak klucza ANTHROPIC_API_KEY w .env — demo nie może zapytać Claude.":
+    "No ANTHROPIC_API_KEY in .env — the demo cannot ask Claude.",
+  "Claude API nie przyjęło klucza (ANTHROPIC_API_KEY) — sprawdź go w .env.":
+    "The Claude API did not accept the key (ANTHROPIC_API_KEY) — check it in .env.",
+  "Claude odmówił odpowiedzi na to zapytanie. Spróbuj sformułować je inaczej.":
+    "Claude declined to answer this request. Try wording it differently.",
+  "Dozwolone wyłącznie przy PRM_DEMO=1, na danych syntetycznych. Klucz ANTHROPIC_API_KEY w .env; zapytania przechodzą pseudonimizację, limit na odwiedzającego, dzienny limit wywołań i dzienny limit kosztu (PRM_DEMO_AI_DAILY_USD). Na instalacji placówki ten tryb jest odrzucany i model jest wyłączony.":
+    "Allowed only with PRM_DEMO=1, on synthetic data. The key is ANTHROPIC_API_KEY in .env; requests pass pseudonymisation, the per-visitor budget, the daily run limit and the daily cost cap (PRM_DEMO_AI_DAILY_USD). On a clinic's installation this mode is refused and the model is off.",
+  "Limit AI na dziś w tym demo został wykorzystany. Funkcje AI wrócą jutro — reszta systemu działa bez przerwy.":
+    "The AI limit for today in this demo has been used. The AI features return tomorrow — the rest of the system keeps working.",
+  "Odpowiedz wyłącznie wywołaniem narzędzia ({names}) — bez zwykłego tekstu.":
+    "Answer only with a call to the tool ({names}) — no plain text.",
+  "Publiczne demo: Claude przez API Anthropic (PRM_AI_MODE=demo-claude)":
+    "Public demo: Claude through the Anthropic API (PRM_AI_MODE=demo-claude)",
+  "chwilowy limit obciążenia": "a temporary load limit",
+  "publiczne demo na danych syntetycznych: model Claude przez API Anthropic (PRM_AI_MODE=demo-claude, tylko przy PRM_DEMO=1)":
+    "public demo on synthetic data: Claude through the Anthropic API (PRM_AI_MODE=demo-claude, only with PRM_DEMO=1)",
 };

@@ -315,7 +315,7 @@ export const decideAgentDraft = createServerFn({ method: "POST" })
 /** Whether a model inside the perimeter can rewrite text right now, and why not. */
 export interface LanguageState {
   available: boolean;
-  mode: "off" | "local";
+  mode: "off" | "local" | "demo-claude";
   reason: string;
 }
 

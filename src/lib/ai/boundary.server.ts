@@ -1,5 +1,6 @@
 import process from "node:process";
 import {
+  demoClaudeRefusal,
   hostClass,
   isInsidePerimeter,
   parseAllowlist,
@@ -10,11 +11,27 @@ import {
 
 /** The server-side reading of the boundary: environment in, decisions out. */
 
+let refusalLogged = false;
+
 export function aiMode(): AiMode {
-  return resolveMode({
+  const env = {
     PRM_AI_MODE: process.env.PRM_AI_MODE,
     PRM_AI_LOCAL_URL: process.env.PRM_AI_LOCAL_URL,
-  });
+    PRM_DEMO: process.env.PRM_DEMO,
+  };
+  const refusal = demoClaudeRefusal(env);
+  if (refusal && !refusalLogged) {
+    // Said once, loudly, in the server log; the settings screen and the
+    // security report say it too (`hasStaleHostedConfig`).
+    console.error(`[ai] ${refusal}`);
+    refusalLogged = true;
+  }
+  return resolveMode(env);
+}
+
+/** The Claude model of a public demo on `demo-claude`; `PRM_DEMO_CLAUDE_MODEL`, `claude-sonnet-5-5` by default. */
+export function demoClaudeModel(): string {
+  return (process.env.PRM_DEMO_CLAUDE_MODEL ?? "").trim() || "claude-sonnet-5-5";
 }
 
 export interface LocalEndpoint {
@@ -57,6 +74,8 @@ export function localEndpoint(): LocalEndpoint {
 export function describeBoundary(): string {
   const mode = aiMode();
   if (mode === "off") return "PRM_AI_MODE=off";
+  if (mode === "demo-claude")
+    return `PRM_AI_MODE=demo-claude · ${demoClaudeModel()} (public demo only)`;
   const e = localEndpoint();
   return e.url
     ? `PRM_AI_MODE=local · ${e.host} (${e.hostClass})`

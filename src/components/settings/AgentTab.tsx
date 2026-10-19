@@ -34,6 +34,23 @@ function BoundaryCard({ data }: { data: AiSettingsView }) {
       </div>
     );
   }
+  if (data.mode === "demo-claude") {
+    return (
+      <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 flex items-start gap-3">
+        <ShieldCheck className="h-4 w-4 mt-0.5 shrink-0 text-amber-600" />
+        <div className="text-sm">
+          <p className="font-medium">
+            {t("Publiczne demo: Claude przez API Anthropic (PRM_AI_MODE=demo-claude)")}
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">
+            {t(
+              "Dozwolone wyłącznie przy PRM_DEMO=1, na danych syntetycznych. Klucz ANTHROPIC_API_KEY w .env; zapytania przechodzą pseudonimizację, limit na odwiedzającego, dzienny limit wywołań i dzienny limit kosztu (PRM_DEMO_AI_DAILY_USD). Na instalacji placówki ten tryb jest odrzucany i model jest wyłączony.",
+            )}
+          </p>
+        </div>
+      </div>
+    );
+  }
   const ok = data.local.configured;
   return (
     <div className="rounded-lg border border-border p-3 flex items-start gap-3">

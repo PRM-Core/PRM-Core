@@ -150,12 +150,24 @@ export interface AiModelOption {
  * token, so there is no catalogue to choose from and nothing to price. The
  * shape stays so the daily-limit code keeps one path.
  */
-export const AI_MODELS: Record<AiProviderId, AiModelOption[]> = { local: [] };
+export const AI_MODELS: Record<AiProviderId, AiModelOption[]> = {
+  local: [],
+  // The public demo on Claude (`PRM_AI_MODE=demo-claude`) is priced per call,
+  // so the daily caps count real money. Anthropic's first-party list prices.
+  "demo-claude": [
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", inputPerMTok: 2, outputPerMTok: 10 },
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", inputPerMTok: 0.1, outputPerMTok: 0.5 },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5", inputPerMTok: 4, outputPerMTok: 20 },
+  ],
+};
 
 export { PROVIDER_LABELS } from "./provider-labels";
 
 /** Which .env variable each provider reads its key from — surfaced in the settings UI. */
-export const PROVIDER_ENV_VARS: Record<AiProviderId, string> = { local: "PRM_AI_LOCAL_URL" };
+export const PROVIDER_ENV_VARS: Record<AiProviderId, string> = {
+  local: "PRM_AI_LOCAL_URL",
+  "demo-claude": "ANTHROPIC_API_KEY",
+};
 
 export function findModel(provider: AiProviderId, model: string): AiModelOption | undefined {
   return AI_MODELS[provider].find((m) => m.id === model);

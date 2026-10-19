@@ -10,20 +10,28 @@
  *              administrator listed explicitly. Refused in code, not by
  *              convention.
  *
- * There is no third mode. Since 2.0.0 the product has no adapter for a cloud
- * provider at all: a value of `hosted` left in an older `.env` is read as
- * `off`, and the settings screen says so.
+ * - `demo-claude` — **the public demo only** (`PRM_DEMO=1`, synthetic data):
+ *              calls go to Claude through the Anthropic API. On any other
+ *              installation the value is refused and read as `off` — the
+ *              promise to clinics stands: a clinic's PRM_Agent has no
+ *              external provider. `demoClaudeRefusal` says why.
+ *
+ * Since 2.0.0 the product has no cloud adapter for a clinic: a value of
+ * `hosted` left in an older `.env` is read as `off`, and the settings screen
+ * says so.
  *
  * The server-side half (`boundary.server.ts`) reads the environment and
  * hands the values to these functions, so the rules can be tested without one.
  */
 
-export type AiMode = "off" | "local";
+export type AiMode = "off" | "local" | "demo-claude";
 
-export const AI_MODES: AiMode[] = ["off", "local"];
+export const AI_MODES: AiMode[] = ["off", "local", "demo-claude"];
 
 export interface AiEnv {
   PRM_AI_MODE?: string;
+  /** The public demo switch — the only place `demo-claude` is accepted. */
+  PRM_DEMO?: string;
   PRM_AI_LOCAL_URL?: string;
   PRM_AI_LOCAL_MODEL?: string;
   PRM_AI_EGRESS_ALLOW?: string;
@@ -37,16 +45,40 @@ export interface AiEnv {
 export function resolveMode(env: AiEnv): AiMode {
   const raw = (env.PRM_AI_MODE ?? "").trim().toLowerCase();
   if (raw === "off" || raw === "local") return raw;
+  if (raw === DEMO_CLAUDE) return isDemoEnv(env) ? DEMO_CLAUDE : "off";
   if (raw) return "off";
   return (env.PRM_AI_LOCAL_URL ?? "").trim() ? "local" : "off";
+}
+
+const DEMO_CLAUDE = "demo-claude";
+
+/** `PRM_DEMO` as `demo/mode.server.ts` reads it — kept here so the rule stays pure. */
+function isDemoEnv(env: AiEnv): boolean {
+  const v = (env.PRM_DEMO ?? "").trim().toLowerCase();
+  return v === "1" || v === "true" || v === "yes";
+}
+
+/**
+ * Why `PRM_AI_MODE=demo-claude` was not honoured, or null when it was (or was
+ * not asked for). The model on Claude is for the public demo on synthetic
+ * data; anywhere else it would send a clinic's text out of its network.
+ */
+export function demoClaudeRefusal(env: AiEnv): string | null {
+  const raw = (env.PRM_AI_MODE ?? "").trim().toLowerCase();
+  if (raw !== DEMO_CLAUDE || isDemoEnv(env)) return null;
+  return "PRM_AI_MODE=demo-claude is accepted only on the public demo (PRM_DEMO=1, synthetic data). This installation runs with the language model off.";
 }
 
 /** True when `.env` still carries a mode or a key the product no longer uses — worth a line in the security report. */
 export function hasStaleHostedConfig(env: AiEnv & Record<string, string | undefined>): string[] {
   const stale: string[] = [];
-  if ((env.PRM_AI_MODE ?? "").trim().toLowerCase() === "hosted") stale.push("PRM_AI_MODE=hosted");
+  const raw = (env.PRM_AI_MODE ?? "").trim().toLowerCase();
+  if (raw === "hosted") stale.push("PRM_AI_MODE=hosted");
+  if (demoClaudeRefusal(env)) stale.push("PRM_AI_MODE=demo-claude");
+  // The public demo on Claude needs its key; everywhere else a key is a leftover.
+  const claudeDemo = resolveMode(env) === DEMO_CLAUDE;
   for (const k of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY"])
-    if ((env[k] ?? "").trim()) stale.push(k);
+    if ((env[k] ?? "").trim() && !(claudeDemo && k === "ANTHROPIC_API_KEY")) stale.push(k);
   return stale;
 }
 

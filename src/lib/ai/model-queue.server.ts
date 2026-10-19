@@ -1,4 +1,5 @@
 import process from "node:process";
+import { aiMode } from "./boundary.server";
 import { t } from "@/lib/i18n";
 
 /**
@@ -56,9 +57,13 @@ function intEnv(name: string, fallback: number, min: number, max: number): numbe
   return raw !== "" && Number.isInteger(n) && n >= min && n <= max ? n : fallback;
 }
 
-/** Completions at once; `PRM_AI_PARALLEL`, 1 by default (1–16). */
+/**
+ * Completions at once; `PRM_AI_PARALLEL`, 1 by default (1–16) — a local
+ * model serves one at a time. Claude on a public demo serves many: 4 there,
+ * unless set.
+ */
 export function modelParallel(): number {
-  return intEnv("PRM_AI_PARALLEL", 1, 1, 16);
+  return intEnv("PRM_AI_PARALLEL", aiMode() === "demo-claude" ? 4 : 1, 1, 16);
 }
 
 /** How long a call may wait for its turn; `PRM_AI_QUEUE_WAIT_SECONDS`, 180 by default (10–1800). */

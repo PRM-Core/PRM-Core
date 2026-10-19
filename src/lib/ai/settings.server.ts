@@ -1,3 +1,4 @@
+import process from "node:process";
 import { and, eq, gte, like, sql } from "drizzle-orm";
 import { getDb } from "../db/client.server";
 import { agentDirections, aiSettings, automations, engineLog } from "../db/schema";
@@ -118,11 +119,32 @@ export async function activeLocalModel(): Promise<{ model: string; tuned: boolea
     : { model: e.model, tuned: false };
 }
 
-/** The provider in force: the local adapter in `local`, the explaining stub in `off`. */
+/**
+ * The provider in force: the local adapter in `local`, the explaining stub in
+ * `off`, and — only on the public demo — Claude in `demo-claude`. Whatever
+ * the provider, every request passes the pseudonymisation layer, the
+ * visitor's budget and the one model queue; Claude also passes the demo's
+ * daily dollar cap.
+ */
 export async function getAiConfig(): Promise<ResolvedAiConfig> {
   const row = await getOrCreateRow();
   const mode = aiMode();
   const dailyLimitUsd = row?.dailyLimitUsd ?? 5;
+  if (mode === "demo-claude") {
+    const { demoClaudeModel } = await import("./boundary.server");
+    const { claudeDemoProvider } = await import("./claude-demo.server");
+    const { withSpendCap } = await import("../demo/spend-cap.server");
+    const model = demoClaudeModel();
+    return {
+      provider: await withQueue(
+        await withVisitorBudget(withSpendCap(withRedaction(claudeDemoProvider), model)),
+      ),
+      providerId: "demo-claude",
+      model,
+      dailyLimitUsd,
+      mode,
+    };
+  }
   const { model } = await activeLocalModel();
   if (mode === "local")
     return {
@@ -202,7 +224,10 @@ const UNREACHABLE =
 export async function getKeyStatus(): Promise<Record<AiProviderId, boolean>> {
   const endpoint = localEndpoint();
   const local = !!endpoint.url && !!endpoint.model && endpoint.hostClass !== "public";
-  return { local: aiMode() === "off" ? true : local };
+  return {
+    local: aiMode() === "off" ? true : local,
+    "demo-claude": !!(process.env.ANTHROPIC_API_KEY ?? "").trim(),
+  };
 }
 
 export function envVarFor(provider: AiProviderId): string {
@@ -256,6 +281,18 @@ export async function isOverDailyLimit(): Promise<LimitState> {
   if (visitor) {
     const own = visitorBudget(visitor.userId);
     if (own.over) return own;
+  }
+  // A public demo on Claude pays per answer: its dollar cap for the day.
+  if (aiMode() === "demo-claude") {
+    const { spendCapState } = await import("../demo/spend-cap.server");
+    const cap = await spendCapState();
+    if (cap.over)
+      return {
+        over: true,
+        used: Math.round(cap.usd * 100),
+        limit: Math.round(cap.cap * 100),
+        reason: cap.reason,
+      };
   }
   const row = await getOrCreateRow();
   const limit = row?.dailyCallLimit ?? 2000;

@@ -73,6 +73,34 @@ w PRM Core najmocniejsze.
     jest chwilowo niedostępny, reszta demo działa”), przyczyna trafia do
     logu serwera; przy `PRM_AI_MODE=off` pasek mówi, że AI jest wyłączone,
     węzeł Agenta AI idzie pierwszą ścieżką, triaż działa na regułach.
+- **AI demo na Claude — wyjątek tylko dla publicznego demo.** Nowy tryb
+  `PRM_AI_MODE=demo-claude` uruchamia warstwę językową na Claude przez API
+  Anthropic (adapter `ai/claude-demo.server.ts` na `fetch`, bez SDK):
+  narzędzia natywnie, „wymagane narzędzie” jako prośba w poleceniu zamiast
+  wymuszenia (obecne modele go nie przyjmują), odpowiedź JSON przez
+  structured outputs (z jedną próbą bez schematu, gdy API go nie przyjmie),
+  obrazy — Design Studio znów czyta projekty, myślenie wyłączone tam, gdzie
+  model na to pozwala, i zapasowy model Anthropic przy odmowie klasyfikatora.
+  Domyślnie `claude-sonnet-5-5`, tańszy `claude-haiku-5-5`
+  (`PRM_DEMO_CLAUDE_MODEL`); klucz wyłącznie w `.env` (`ANTHROPIC_API_KEY`),
+  nigdy w komunikatach ani w logach.
+  - **Tylko przy `PRM_DEMO=1`.** Na każdej innej instalacji tryb jest czytany
+    jako `off`: log serwera mówi dlaczego, ekran ustawień i raport
+    bezpieczeństwa go zgłaszają (razem z kluczem w `.env`), a test to
+    potwierdza. Obietnica dla placówek zostaje: PRM_Agent placówki nie ma
+    dostawcy zewnętrznego — README i `docs/AGENT.md` mówią o jedynym wyjątku.
+  - **Pseudonimizacja** obejmuje każde zapytanie, także na danych
+    syntetycznych.
+  - **Ochrona kosztów:** limit na gościa, dzienny limit uruchomień, twardy
+    dzienny limit w USD (`PRM_DEMO_AI_DAILY_USD`, domyślnie 10, liczony
+    z rzeczywistego zużycia tokenów po cenach Claude, zapis dnia przetrwa
+    restart) i — w dokumentacji — miesięczny limit w konsoli Anthropic. Po
+    jego wyczerpaniu funkcje mówią „limit AI na dziś”, reszta działa.
+  - **Uczciwie wobec gościa:** pasek demo mówi, że AI działa tu na Claude,
+    bo dane są syntetyczne, a w placówce PRM_Agent działa na modelu w jej
+    sieci. Kolejka modelu przy Claude domyślnie przepuszcza 4 zapytania naraz.
+  - Model lokalny (`PRM_AI_MODE=local`) zostaje alternatywą, z instrukcją
+    Ollamy w `docs/DEMO.md`.
 - **Przykładowe podsumowania na pierwszy ekran.** Reset zapisuje
   podsumowania dla kart, które gość otworzy najpierw (wizyty dziś i jutro,
   wysokie ryzyko nieobecności, skrzynka, VIP), złożone regułami z danych
@@ -130,7 +158,9 @@ w PRM Core najmocniejsze.
   dawało czasem zero nieobecności — los zależy od losowego identyfikatora
   wizyty), kolejka modelu (kolejność, równoległość, limit czekania, miejsce
   w kolejce), uprzejmy komunikat przy niedostępnym modelu, przykładowe
-  podsumowania i ich zastąpienie przez model.
+  podsumowania i ich zastąpienie przez model; tryb `demo-claude` (odmowa
+  poza demo, mapowanie zapytań: narzędzia, wybór narzędzia, schemat, obrazy,
+  myślenie, zapasowy model; błędy bez klucza; pseudonimizacja; limit USD).
 
 ## [2.29.0] — Podsumowanie pacjenta od razu, bez czekania na model
 

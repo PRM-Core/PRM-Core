@@ -61,11 +61,22 @@ One setting decides where the language layer may send text:
 | `off`                                        | No model calls at all. Signals, predictions, recommendations, call lists and the weekly brief still work — the brief is generated from a template, in plain language, from the numbers.                                                                                                                                                         |
 | `local` (default when a model is configured) | Model calls go only to an **OpenAI-compatible endpoint whose host is loopback, a private network address (RFC 1918 / ULA) or an explicit allowlist** (`PRM_AI_LOCAL_URL`, `PRM_AI_EGRESS_ALLOW`). Any other host is refused by the client, not by convention. Ollama, vLLM, LM Studio, llama.cpp and a GPU box in the clinic's VPC all qualify. |
 
-There is no third mode. Until 1.71.0 a `hosted` mode could send pseudonymised
-prompts to a cloud provider; 2.0.0 removed the adapters, so nothing in the
-product can be configured to send text outside the perimeter. A `hosted` left
-in an older `.env` is read as `off`, and the settings screen and the daily
-security report say so.
+For a clinic there is no third mode. Until 1.71.0 a `hosted` mode could send
+pseudonymised prompts to a cloud provider; 2.0.0 removed the adapters, so
+nothing a clinic can configure sends text outside the perimeter. A `hosted`
+left in an older `.env` is read as `off`, and the settings screen and the
+daily security report say so.
+
+**The one exception: the public demo.** `PRM_AI_MODE=demo-claude` runs the
+language layer on Claude through the Anthropic API — and is honoured **only**
+with `PRM_DEMO=1`, an installation of synthetic patients that resets every
+night. On any other installation the value is read as `off`, the server log
+says why, and the settings screen and the security report flag it (with an
+`ANTHROPIC_API_KEY` left in `.env`). Even there every request passes the same
+pseudonymisation layer, the per-visitor budget, the daily run limit and a daily
+dollar cap (`PRM_DEMO_AI_DAILY_USD`). The adapter is
+`src/lib/ai/claude-demo.server.ts`; the rule is `resolveMode` in
+`src/lib/ai/boundary.ts`, with tests.
 
 The mode is enforced in `src/lib/ai/settings.server.ts`, the one place every
 model call already goes through. The daily security report states the mode,
@@ -148,8 +159,8 @@ Two consequences for the product story:
 - **The agent is in the Community Edition**, entire. There is no reason to
   hold back a layer that runs on the clinic's own server anyway.
 - **"Agent you control — model hosting"** on the website resolves to: _a
-  model inside your perimeter, or none; never an external provider, never
-  with identities; and what the agent may start doing is your decision._
+  model inside your perimeter, or none; never an external provider (the
+  public demo on synthetic data is the only exception), never with identities; and what the agent may start doing is your decision._
 
 ## 6. Modules
 

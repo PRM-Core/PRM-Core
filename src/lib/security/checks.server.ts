@@ -237,6 +237,14 @@ async function checkAiBoundary(): Promise<Check> {
         { list: stale.join(", ") },
       ),
     };
+  if (mode === "demo-claude")
+    return {
+      nazwa,
+      ok: true,
+      szczegol: t(
+        "publiczne demo na danych syntetycznych: model Claude przez API Anthropic (PRM_AI_MODE=demo-claude, tylko przy PRM_DEMO=1)",
+      ),
+    };
   if (mode === "off")
     return {
       nazwa,

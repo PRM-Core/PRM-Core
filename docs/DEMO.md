@@ -231,13 +231,15 @@ items as a courtesy on top.
 
 ### AI in a public demo
 
-A public demo runs **with a live model**: the Copilot, the automation and
+A public demo runs **with a live model** — Claude, or a model on your own
+GPU (below): the Copilot, the automation and
 segment builders, questions on the patient card, "Podsumuj ponownie", the
 inbox's suggested reply, Design Studio's creative coder and the agent's
 rewrites call it for real. Many visitors share one model, so:
 
 - **One queue in front of the model.** At most `PRM_AI_PARALLEL` completions
-  run at once (1 by default — set it to Ollama's `OLLAMA_NUM_PARALLEL`). A
+  run at once (1 by default — set it to Ollama's `OLLAMA_NUM_PARALLEL`; 4 by
+  default on Claude). A
   person's request goes ahead of the engine's own work; the engine's calls
   (triage, agent nodes, the summaries written ahead of a visit) give way after
   15 seconds and fall back on their rules, so automations do not stall.
@@ -263,6 +265,46 @@ rewrites call it for real. Many visitors share one model, so:
   the banner says so, the AI Agent node takes its first path and logs why,
   triage uses its rules, and every other screen works.
 
+### Which model: Claude, or one on your own GPU
+
+**Claude (`PRM_AI_MODE=demo-claude`) — the public demo's default.** The demo's
+data is synthetic, so its AI may run on Claude through the Anthropic API, with
+no GPU to run. **This mode exists only for the public demo:** without
+`PRM_DEMO=1` it is read as `off`, the server log says why, and the settings
+screen and the security report flag it — a clinic's PRM_Agent never sends text
+outside its network. Even here, every request is pseudonymised first.
+
+```
+PRM_DEMO=1
+PRM_AI_MODE=demo-claude
+ANTHROPIC_API_KEY=<the key — in .env only, never in the repository>
+PRM_DEMO_CLAUDE_MODEL=claude-sonnet-5-5   # cheaper: claude-haiku-5-5
+PRM_DEMO_AI_DAILY_USD=10                  # hard cap per Warsaw day
+PRM_DEMO_AI_CALLS_PER_VISITOR=20
+PRM_AI_PARALLEL=4                         # the default with demo-claude
+```
+
+A public page now costs money per click, so four limits stand between a
+visitor and the bill: the **per-visitor budget**, the installation's **daily
+run limit**, a **hard daily dollar cap** (`PRM_DEMO_AI_DAILY_USD`, priced from
+each answer's real token usage at Claude's list prices — Sonnet 5.5 $2 / $10,
+Haiku 5.5 $0.10 / $0.50 per million input / output tokens; the day's ledger
+survives a restart), and — outside the application — **a monthly spend limit
+set in the Anthropic Console** for the key's workspace. Set that one too. When
+a limit is reached, the features say "the AI limit for today has been used"
+and the rest of the demo carries on. The demo banner tells every visitor that
+the AI runs on Claude because the data is synthetic, and that in a clinic
+PRM_Agent runs on a model inside the clinic's own network.
+
+Claude runs with thinking off where the model allows it (the features ask
+short, bounded questions), asks for a tool call where a feature needs one
+instead of forcing it (current models reject a forced tool choice), uses
+structured output for JSON answers, reads images in Design Studio again, and
+retries a safety decline on Anthropic's recommended fallback model.
+
+**A model on your own GPU (`PRM_AI_MODE=local`) — the alternative**, and the
+setup a clinic uses. One host runs the application and Ollama:
+
 ```
 PRM_AI_MODE=local
 PRM_AI_LOCAL_URL=http://127.0.0.1:11434/v1
@@ -273,23 +315,23 @@ PRM_AI_QUEUE_WAIT_SECONDS=180
 
 ## Running the public demo behind a domain
 
-One host runs the application and the model; only the application faces the
-internet. The address below, `demo.example`, is a placeholder; the real one,
-and the server's access details, belong in the installation's own folder, not
-in this repository.
+Only the application faces the internet. The address below, `demo.example`,
+is a placeholder; the real one, and the server's access details, belong in the
+installation's own folder, not in this repository.
 
-1. **A server of its own**, with a GPU for the model (an 11B model in 4-bit
+1. **A server of its own.** With Claude, a small one does (no GPU; the app
+   runs in about 300 MB). With a local model, a GPU (an 11B model in 4-bit
    quantisation fits a 24 GB card with room for a few parallel requests).
    **Never a clinic's installation**, and never a clinic's database: the
    nightly reset deletes patients.
-2. **Ollama on loopback only.** `OLLAMA_HOST=127.0.0.1:11434` (the systemd
+2. **With a local model: Ollama on loopback only.** `OLLAMA_HOST=127.0.0.1:11434` (the systemd
    unit's `Environment=`), `OLLAMA_NUM_PARALLEL` to taste (2–4 on a 24 GB card;
    match `PRM_AI_PARALLEL`), `OLLAMA_KEEP_ALIVE=-1` so the model stays loaded.
    Pull the model once. **The model's port is never exposed**: no firewall
    rule, no proxy route to it. (PRM Core will not use a model address it
    classifies as public anyway: `PRM_AI_MODE=local` is for the perimeter.)
-3. **The `.env`**: `PRM_DEMO=1`, the `PRM_DEMO_*` variables above, the
-   `PRM_AI_*` block above, `APP_BASE_URL=https://demo.example`, a fresh
+3. **The `.env`**: `PRM_DEMO=1`, the `PRM_DEMO_*` variables above, one of
+   the two AI blocks above, `APP_BASE_URL=https://demo.example`, a fresh
    `DATABASE_URL`, `PRM_LOCALE=pl` (the demo's templates are Polish), and **no
    integration keys** — SendGrid, Twilio, the booking system, Meta, Canva all
    empty.
@@ -304,7 +346,8 @@ in this repository.
    ```
 
    Keep the security headers from the example. The application listens on
-   loopback too; open only 80 and 443. The throttle reads the client address
+   loopback too; open only 80 and 443 (with Claude, the server also needs
+   outbound HTTPS to `api.anthropic.com`). The throttle reads the client address
    from the last `X-Forwarded-For` entry, which Caddy appends. A model answer
    can take a while in the queue: do not set a short proxy timeout (Caddy's
    default has none).

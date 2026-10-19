@@ -15,8 +15,8 @@ export interface DemoStatus {
   tickSeconds: number;
   /** Warsaw hour of the nightly reset. */
   resetHour: number;
-  /** "off" when this demo runs without a language model. */
-  aiMode: "local" | "off";
+  /** "off" without a model; "demo-claude" when the demo's AI runs on Claude. */
+  aiMode: "local" | "off" | "demo-claude";
   /** For a demo visitor: their model calls, used and allowed. Null for staff. */
   visitorAi: { used: number; limit: number } | null;
 }
@@ -32,7 +32,7 @@ export const getDemoStatus = createServerFn({ method: "GET" })
       demo: isDemoMode(),
       tickSeconds: demoTickMs() / 1000,
       resetHour: demoResetHour(),
-      aiMode: aiMode() === "off" ? "off" : "local",
+      aiMode: aiMode(),
       visitorAi: budget ? { used: budget.used, limit: budget.limit } : null,
     };
   });

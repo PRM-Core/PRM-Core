@@ -81,8 +81,10 @@ model at all. Self-hosted, in English and Polish.
   at once. A Copilot answers questions from your data, and builders turn a
   description into an automation or a segment — read-only, a person saves.
   The language layer runs only on a model inside your network; there is no
-  external provider in the product, and every AI feature works on a model
-  without tool support, Bielik 11B included. Every price, hour or link a model writes
+  external provider for a clinic, and every AI feature works on a model
+  without tool support, Bielik 11B included. (The one exception is the
+  public demo on synthetic data, which may run its AI on Claude — refused in
+  code on any other installation; see `docs/DEMO.md`.) Every price, hour or link a model writes
   is checked in code against the clinic's knowledge base. An evaluation
   harness scores a model before you trust it — Bielik 11B, Qwen 2.5 14B and
   Gemma 3 12B are measured on a 16 GB machine. The agent proposes
@@ -297,8 +299,11 @@ also sent over `scp`.
 Where text may go when PRM_Agent calls a model is one setting in `.env`,
 `PRM_AI_MODE`: `off` (no model calls; everything else works) or `local` (only
 a model server inside your network — loopback, private address or an explicit
-allowlist, refused in code otherwise). There is no third option: the product
-has no adapter for an external provider. Whatever the mode, every prompt is pseudonymised
+allowlist, refused in code otherwise). For a clinic there is no third option:
+the product has no adapter for an external provider it would accept there.
+The only exception is `demo-claude`, honoured solely on the public demo
+(`PRM_DEMO=1`, synthetic patients) and read as `off` everywhere else.
+Whatever the mode, every prompt is pseudonymised
 first: names, e-mail addresses, phone numbers and national IDs are replaced
 by placeholders before anything leaves the process, and the model refers to a
 patient by a short pseudonym. Any server that speaks the OpenAI Chat
