@@ -1,3 +1,4 @@
+import { ModelQueueNotice } from "@/components/ModelQueueNotice";
 import { useEffect, useRef, useState } from "react";
 import {
   Bot,
@@ -243,6 +244,7 @@ export function CreativeStudioDialog({
                   <Loader2 className="h-4 w-4 animate-spin" /> {t(" PRM_Agent koduje…")}
                 </div>
               )}
+              <ModelQueueNotice pending={busy} />
             </div>
 
             {recommendations.length > 0 && (

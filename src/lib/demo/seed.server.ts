@@ -1014,6 +1014,10 @@ export async function resetDemo(
   const { runAgentNightly } = await import("../agent/signals.server");
   await runAgentNightly(now);
   await setSetting("agent.nightly.day", warsawDay(now));
+  // Prepared, labelled summaries for the cards a visitor opens first —
+  // after the nightly pass, which picks the high-risk patients.
+  const { seedExampleSummaries } = await import("./example-summaries.server");
+  await seedExampleSummaries(now);
 
   const db = getDb();
   const visits = await db.select({ s: contactVisits.stateEventSent }).from(contactVisits);

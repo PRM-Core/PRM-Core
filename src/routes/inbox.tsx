@@ -1,3 +1,4 @@
+import { ModelQueueNotice } from "@/components/ModelQueueNotice";
 import { createFileRoute, Link, useRouteContext } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -675,6 +676,7 @@ function InboxPage() {
                     </span>
                   )}
                 </div>
+                <ModelQueueNotice pending={suggesting} />
                 {check && (check.unverified.length > 0 || check.missing.length > 0) && (
                   <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs space-y-1">
                     {check.unverified.length > 0 && (

@@ -127,4 +127,40 @@ export const demoPublic: Record<string, string> = {
   "PRM_Agent pisze odpowiedź…": "PRM_Agent is writing the answer…",
   "Przykład przygotowany dla demo z danych pacjenta, bez modelu. „Podsumuj ponownie” uruchamia PRM_Agenta naprawdę.":
     "An example prepared for the demo from the patient's data, without a model. “Summarise again” runs PRM_Agent for real.",
+  Historia: "History",
+  "Kim jest": "Who they are",
+  "Mało danych — brak wizyt i wiadomości w historii.":
+    "Little data — no visits or messages in the history.",
+  "Na co uważać": "Watch out for",
+  "Nic pilnego — przypomnienie wyjdzie automatycznie przed wizytą.":
+    "Nothing urgent — the reminder goes out automatically before the visit.",
+  "Nic szczególnego.": "Nothing in particular.",
+  "Nieobecności: {n}, ostatnia {date}.": "No-shows: {n}, the last on {date}.",
+  "Ocena NPS po wizycie: {score}.": "NPS score after the visit: {score}.",
+  "Odpowiedzieć na wiadomość w skrzynce jeszcze dziś.": "Answer the message in the inbox today.",
+  "Ostatnio: {title} ({date}).": "Last: {title} ({date}).",
+  "Potwierdzić termin e-mailem dzień przed wizytą.":
+    "Confirm the date by e-mail the day before the visit.",
+  "Proponowany następny krok": "Suggested next step",
+  "Telefon od kierownika placówki: zapytać, co poprawić.":
+    "A call from the practice manager: ask what to improve.",
+  "Umówiony: {title}, {date}.": "Booked: {title}, {date}.",
+  "Zadzwonić dzień przed wizytą i potwierdzić termin.":
+    "Call the day before the visit and confirm the date.",
+  "Zaproponować kolejną wizytę przy najbliższym kontakcie.":
+    "Suggest the next visit at the next contact.",
+  "Zaproponować pierwszą konsultację — telefon albo e-mail z linkiem.":
+    "Offer a first consultation — a call or an e-mail with a link.",
+  "Zaprosić na wizytę kontrolną — minął prawie rok.":
+    "Invite them for a check-up — almost a year has passed.",
+  "brak numeru telefonu": "no phone number",
+  "brak zgody na SMS (przypomnienie tylko e-mailem)": "no SMS consent (reminders by e-mail only)",
+  "brak zgody na e-mail": "no e-mail consent",
+  "czeka na odpowiedź w skrzynce": "waiting for an answer in the inbox",
+  "niska ocena wizyty": "a low visit score",
+  "wcześniejsza nieobecność przy umówionej wizycie": "an earlier no-show, with a visit booked",
+  "{name} — lead z „{source}” od {since}, jeszcze bez wizyty.":
+    "{name} — a lead from “{source}” since {since}, no visit yet.",
+  "{name} — pacjent od {since}, {n} odbytych wizyt.":
+    "{name} — a patient since {since}, {n} visits completed.",
 };

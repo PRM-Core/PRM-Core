@@ -1,3 +1,4 @@
+import { ModelQueueNotice } from "@/components/ModelQueueNotice";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -1137,6 +1138,7 @@ function AiAgent({
               {busy ? tr("Generuję…") : tr("Generuj automatyzację")}
             </Button>
           </div>
+          <ModelQueueNotice pending={busy} />
         </CardContent>
       </Card>
 

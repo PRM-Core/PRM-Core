@@ -1,3 +1,4 @@
+import { ModelQueueNotice } from "@/components/ModelQueueNotice";
 import { createFileRoute, Link, useRouteContext } from "@tanstack/react-router";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -743,6 +744,7 @@ function DraftCard({
               )}
             </div>
           )}
+          <ModelQueueNotice pending={busy === "rewrite"} />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
@@ -1077,6 +1079,7 @@ function BriefTab({ readOnly }: { readOnly: boolean }) {
               {t("Wygładź modelem")}
             </Button>
           )}
+          <ModelQueueNotice pending={busy} className="basis-full" />
           <Button
             size="sm"
             variant="outline"

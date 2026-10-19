@@ -570,7 +570,13 @@ export async function prefetchNextSummary(now = Date.now()): Promise<string | nu
     const facts = await contactFacts(contactId, now);
     if (!facts) continue;
     const row = await readSummary(contactId);
-    if (row && row.fingerprint === factsFingerprint(facts, config.model)) continue;
+    // A demo's prepared example is replaced by the model's own summary.
+    if (
+      row &&
+      row.source !== "example" &&
+      row.fingerprint === factsFingerprint(facts, config.model)
+    )
+      continue;
     const result = await writeSummary(contactId, "background", now);
     if (!result.ok) {
       await logStep({

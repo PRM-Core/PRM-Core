@@ -52,13 +52,34 @@ w PRM Core najmocniejsze.
   została przejrzana. Menu ukrywa Integracje, Ustawienia i zmianę hasła
   i numeru — to tylko uprzejmość, nie zabezpieczenie. Lista użytkowników
   i przypisań w skrzynce nie pokazuje kont gości.
-- **AI w publicznym demo.** Każdy gość ma limit wywołań modelu
-  (`PRM_DEMO_AI_CALLS_PER_VISITOR`, domyślnie 20) obok dziennego limitu
-  instalacji; liczy się każde wywołanie w jego żądaniu, niezależnie od
-  funkcji. Po wyczerpaniu funkcje mówią to wprost, reszta działa. Podsumowania
-  pacjentów przygotowywane w tle (2.29.0) nie obciążają nikogo. Przy
-  `PRM_AI_MODE=off` pasek demo mówi, że AI jest wyłączone, węzeł Agenta AI
-  idzie pierwszą ścieżką, triaż działa na regułach.
+- **AI w publicznym demo — na żywo.** Copilot, kreatory automatyzacji
+  i segmentów, pytania na karcie, „Podsumuj ponownie”, sugestia odpowiedzi
+  w skrzynce, koder kreacji i przeróbki agenta wołają model naprawdę.
+  Ponieważ wielu gości dzieli jeden model:
+  - **jedna kolejka przed modelem** dla wszystkich wywołań
+    (`ai/model-queue.server.ts`): naraz najwyżej `PRM_AI_PARALLEL` zapytań
+    (domyślnie 1 — tyle, ile `OLLAMA_NUM_PARALLEL`), pytania ludzi przed pracą
+    silnika w tle; wywołania silnika (triaż, węzły agenta, podsumowania przed
+    wizytą) ustępują po 15 s i korzystają z reguł, więc automatyzacje nie
+    stoją;
+  - **widoczne czekanie:** ekran pyta o stan kolejki i mówi „PRM_Agent
+    odpowiada teraz innym — Twoje pytanie czeka w kolejce (2. miejsce)”,
+    a potem „PRM_Agent pisze odpowiedź…”; po `PRM_AI_QUEUE_WAIT_SECONDS`
+    (domyślnie 180) — że agent jest zajęty, zamiast czekać bez końca;
+  - **limit na gościa** (`PRM_DEMO_AI_CALLS_PER_VISITOR`, domyślnie 20) obok
+    dziennego limitu instalacji; liczy się każde wywołanie w żądaniu gościa,
+    praca w tle nie obciąża nikogo;
+  - **model, który nie odpowiada,** jest w demo opisany uprzejmie („PRM_Agent
+    jest chwilowo niedostępny, reszta demo działa”), przyczyna trafia do
+    logu serwera; przy `PRM_AI_MODE=off` pasek mówi, że AI jest wyłączone,
+    węzeł Agenta AI idzie pierwszą ścieżką, triaż działa na regułach.
+- **Przykładowe podsumowania na pierwszy ekran.** Reset zapisuje
+  podsumowania dla kart, które gość otworzy najpierw (wizyty dziś i jutro,
+  wysokie ryzyko nieobecności, skrzynka, VIP), złożone regułami z danych
+  pacjenta, bez modelu — w tabeli `contact_summaries` jako `example`, a karta
+  mówi wprost, że to przykład. Przebieg w tle z 2.29.0 zastępuje je
+  podsumowaniami modelu dla pacjentów z wizytą dziś i jutro, a „Podsumuj
+  ponownie” pyta model. Nic nie udaje odpowiedzi modelu.
 - **Pierwsze kroki dla gościa:** na pulpicie lista siedmiu rzeczy wartych
   zobaczenia (PRM_Agent, konwersja automatyzacji, triaż, segmenty, raporty,
   karta pacjenta, „co system by wysłał”), odhaczana przy kliknięciu
@@ -93,9 +114,11 @@ w PRM Core najmocniejsze.
   NPS kilka minut po e-mailu, zaproszenia do kampanii szczepień i rezerwacje
   szczepień zależne od wariantu. Coś widocznego dzieje się mniej więcej co
   minutę. Mówimy „system rezerwacji” — bez nazwy żadnego dostawcy.
-- **Dokumentacja:** `docs/DEMO.md` opisuje formularz, rolę gościa, AI
-  w demo i uruchomienie pod domeną (reverse proxy z TLS, zmienne `.env`,
-  osobna baza, nigdy na instalacji placówki; adres przykładowy `demo.example`).
+- **Dokumentacja:** `docs/DEMO.md` opisuje formularz, rolę gościa, AI na
+  żywo w demo i uruchomienie pod domeną: jeden serwer z aplikacją i Ollamą
+  nasłuchującą tylko na loopbacku (`OLLAMA_HOST=127.0.0.1`), reverse proxy
+  z TLS wyłącznie przed aplikacją, port modelu nigdy nie wystawiony, osobna
+  baza, nigdy na instalacji placówki; adres przykładowy `demo.example`.
 - Powiadomienia o nowych leadach nie wychodzą — tryb demo nadal blokuje każdą
   wysyłkę, bez wyjątków.
 - Testy bez sieci: walidacja formularza, pułapka, limit zgłoszeń, jeden lead
@@ -103,7 +126,11 @@ w PRM Core najmocniejsze.
   limit wywołań modelu na gościa i tryb `off`, polityka gościa (klasyfikacja
   plików, zamknięte i otwarte funkcje), leady i konta po resecie, segmenty,
   konwersje, zwycięzca testu A/B, kampanie, finanse, dziennik decyzji, każdy
-  rodzaj zdarzenia symulatora w sześciu godzinach ruchu.
+  rodzaj zdarzenia symulatora w dwunastu godzinach ruchu (sześć godzin
+  dawało czasem zero nieobecności — los zależy od losowego identyfikatora
+  wizyty), kolejka modelu (kolejność, równoległość, limit czekania, miejsce
+  w kolejce), uprzejmy komunikat przy niedostępnym modelu, przykładowe
+  podsumowania i ich zastąpienie przez model.
 
 ## [2.29.0] — Podsumowanie pacjenta od razu, bez czekania na model
 

@@ -231,32 +231,70 @@ items as a courtesy on top.
 
 ### AI in a public demo
 
-Anonymous visitors trigger model calls, so each visitor has a budget
-(`PRM_DEMO_AI_CALLS_PER_VISITOR`, 20 by default) on top of the installation's
-daily limit. Every completion in a visitor's request counts, whichever feature
-asks; once the budget is spent the features say so and the rest keeps working.
-The patient summaries written ahead of a visit (2.29.0) run in the
-background, outside any visitor, and cost nobody's budget.
+A public demo runs **with a live model**: the Copilot, the automation and
+segment builders, questions on the patient card, "Podsumuj ponownie", the
+inbox's suggested reply, Design Studio's creative coder and the agent's
+rewrites call it for real. Many visitors share one model, so:
 
-With `PRM_AI_MODE=off` the demo runs without a model: the banner says the AI
-features are off, the AI Agent node takes its first path and logs why, inbox
-triage uses its rules, and every other screen works as usual. The demo's
-seeded history shows the agent's choices either way.
+- **One queue in front of the model.** At most `PRM_AI_PARALLEL` completions
+  run at once (1 by default — set it to Ollama's `OLLAMA_NUM_PARALLEL`). A
+  person's request goes ahead of the engine's own work; the engine's calls
+  (triage, agent nodes, the summaries written ahead of a visit) give way after
+  15 seconds and fall back on their rules, so automations do not stall.
+- **A visible wait.** While a question waits, the screen says so — "PRM_Agent
+  is answering others, your question is queued (2nd in line)" — and then
+  "writing the answer…". After `PRM_AI_QUEUE_WAIT_SECONDS` (180 by default)
+  it gives up with a message that the agent is busy.
+- **A budget per visitor.** `PRM_DEMO_AI_CALLS_PER_VISITOR` (20 by default)
+  on top of the installation's daily limit; every completion in a visitor's
+  request counts, whichever feature asks. Background work counts against
+  nobody's budget.
+- **Prepared first screens.** The reset plants what the agent produces on its
+  own — recommendations with evidence, call lists, the brief, inbox triage,
+  the decision log — and **example summaries** for the cards a visitor opens
+  first (today's and tomorrow's visits, the high-risk list, the inbox, VIPs).
+  They are composed from the patient's data by rules, without a model, and the
+  card says so; the background pass replaces them with the model's own for
+  today's and tomorrow's patients, and "Podsumuj ponownie" asks the model.
+  Nothing pretends to be a model's answer that was not one.
+- **A model that does not answer** is reported politely ("PRM_Agent is
+  unavailable for a moment, the rest of the demo keeps working"); the reason
+  goes to the server log. With `PRM_AI_MODE=off` the demo runs without a model:
+  the banner says so, the AI Agent node takes its first path and logs why,
+  triage uses its rules, and every other screen works.
+
+```
+PRM_AI_MODE=local
+PRM_AI_LOCAL_URL=http://127.0.0.1:11434/v1
+PRM_AI_LOCAL_MODEL=<the model tag pulled into Ollama>
+PRM_AI_PARALLEL=1                  # = OLLAMA_NUM_PARALLEL
+PRM_AI_QUEUE_WAIT_SECONDS=180
+```
 
 ## Running the public demo behind a domain
 
-The address below, `demo.example`, is a placeholder; the real one belongs in
-the installation's own folder, not in this repository.
+One host runs the application and the model; only the application faces the
+internet. The address below, `demo.example`, is a placeholder; the real one,
+and the server's access details, belong in the installation's own folder, not
+in this repository.
 
-1. **A server of its own**, or at least a database of its own. **Never on a
-   clinic's installation**, and never pointed at a clinic's database: the
+1. **A server of its own**, with a GPU for the model (an 11B model in 4-bit
+   quantisation fits a 24 GB card with room for a few parallel requests).
+   **Never a clinic's installation**, and never a clinic's database: the
    nightly reset deletes patients.
-2. **The `.env`**: `PRM_DEMO=1`, the four `PRM_DEMO_*` variables above,
-   `APP_BASE_URL=https://demo.example`, a fresh `DATABASE_URL`, `PRM_LOCALE=pl`
-   (the demo's templates are Polish), and **no integration keys** — SendGrid,
-   Twilio, the booking system, Meta, Canva all empty. `PRM_AI_MODE=off` until a
-   model host is decided; with a model, `PRM_AI_MODE=local` and its address.
-3. **TLS at a reverse proxy.** With Caddy (see `Caddyfile.example`):
+2. **Ollama on loopback only.** `OLLAMA_HOST=127.0.0.1:11434` (the systemd
+   unit's `Environment=`), `OLLAMA_NUM_PARALLEL` to taste (2–4 on a 24 GB card;
+   match `PRM_AI_PARALLEL`), `OLLAMA_KEEP_ALIVE=-1` so the model stays loaded.
+   Pull the model once. **The model's port is never exposed**: no firewall
+   rule, no proxy route to it. (PRM Core will not use a model address it
+   classifies as public anyway: `PRM_AI_MODE=local` is for the perimeter.)
+3. **The `.env`**: `PRM_DEMO=1`, the `PRM_DEMO_*` variables above, the
+   `PRM_AI_*` block above, `APP_BASE_URL=https://demo.example`, a fresh
+   `DATABASE_URL`, `PRM_LOCALE=pl` (the demo's templates are Polish), and **no
+   integration keys** — SendGrid, Twilio, the booking system, Meta, Canva all
+   empty.
+4. **TLS at a reverse proxy in front of the app only.** With Caddy (see
+   `Caddyfile.example`):
 
    ```
    demo.example {
@@ -265,14 +303,18 @@ the installation's own folder, not in this repository.
    }
    ```
 
-   Keep the security headers from the example. The throttle reads the client
-   address from the last `X-Forwarded-For` entry, which Caddy appends.
+   Keep the security headers from the example. The application listens on
+   loopback too; open only 80 and 443. The throttle reads the client address
+   from the last `X-Forwarded-For` entry, which Caddy appends. A model answer
+   can take a while in the queue: do not set a short proxy timeout (Caddy's
+   default has none).
 
-4. **Create the administrator** as on any installation —
+5. **Create the administrator** as on any installation —
    `bun run db:seed` (in a container: `docker compose exec app bun run db:seed`)
    prints the password once — and sign in at `https://demo.example/login?admin`.
-5. Start it. On the first engine tick the demo seeds itself; visitors arrive
-   at `https://demo.example/` and land on the entry form.
+6. Start it. On the first engine tick the demo seeds itself; visitors arrive
+   at `https://demo.example/` and land on the entry form. Check
+   **Settings → PRM_Agent** for the model's status before the first visitor.
 
 Back up `demo_leads` like any other personal data: it is the one table on a
 demo server holding real people.

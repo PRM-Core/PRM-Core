@@ -256,9 +256,11 @@ describe("the simulator", () => {
   test("hours of simulated traffic go through the engine; nothing leaves; everyone is synthetic", async () => {
     process.env.DATABASE_URL = dbUrl;
     const r = rng(42);
-    // One clock for the clinic and the engine: six hours of a weekday from
+    // One clock for the clinic and the engine: twelve hours of a weekday from
     // 9:00 Warsaw, in 30-second steps, the engine ticking every 10 steps — so
     // delays elapse, the send window is open, and patients answer surveys.
+    // Twelve, not six: which visit is a no-show follows a hash of its random
+    // id, and six hours gave 2–7 of them — about one run in fifty saw none.
     const realNow = Date.now;
     let now = Date.parse("2026-10-14T07:00:00Z");
     // A millisecond per call within a step, as a real clock would move —
@@ -268,7 +270,7 @@ describe("the simulator", () => {
     const total: Record<string, number> = {};
     try {
       await resetDemo(now);
-      for (let i = 0; i < 720; i++) {
+      for (let i = 0; i < 1440; i++) {
         const s = await simulateStep(now, r);
         for (const [k, v] of Object.entries(s)) total[k] = (total[k] ?? 0) + v;
         if (i % 10 === 0) await tick();
@@ -314,7 +316,7 @@ describe("the simulator", () => {
     ])
       expect({
         id,
-        ran: runs.some((x) => x.automationId === id && x.startedAt > now - 7 * 3_600_000),
+        ran: runs.some((x) => x.automationId === id && x.startedAt > now - 13 * 3_600_000),
       }).toEqual({
         id,
         ran: true,
