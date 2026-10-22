@@ -49,8 +49,10 @@ export const Route = createFileRoute("/login")({
     ],
   }),
   // `/login?admin` keeps the plain sign-in on a public demo, for the operator.
-  validateSearch: (search: Record<string, unknown>): { admin?: string } =>
-    search.admin === undefined ? {} : { admin: String(search.admin) },
+  // Any value counts — `/login?admin`, `?admin=1`, `?admin=true` — so the
+  // address the docs give keeps working; links write `?admin=true`.
+  validateSearch: (search: Record<string, unknown>): { admin?: boolean } =>
+    search.admin === undefined ? {} : { admin: true },
   loader: () => getDemoEntry(),
   component: LoginOrDemoEntry,
 });
@@ -63,7 +65,7 @@ function LoginOrDemoEntry() {
   const entry = Route.useLoaderData();
   const { admin } = Route.useSearch();
   if (entry.demo && admin === undefined) return <DemoEntryForm config={entry} />;
-  return <LoginPage />;
+  return <LoginPage demo={entry.demo} />;
 }
 
 const loginSchema = () =>
@@ -75,7 +77,7 @@ const loginSchema = () =>
 
 type LoginValues = z.infer<ReturnType<typeof loginSchema>>;
 
-function LoginPage() {
+function LoginPage({ demo = false }: { demo?: boolean }) {
   // Odzyskiwanie hasła: osobne okno, nie osobna strona. Człowiek, który zaraz
   // wróci się zalogować, nie ma po co opuszczać tego ekranu.
   const [resetOpen, setResetOpen] = useState(false);
@@ -398,7 +400,15 @@ function LoginPage() {
       </Form>
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
-        {SELF_REGISTRATION_ENABLED ? (
+        {demo ? (
+          // On the public demo, whoever has no account enters through the form.
+          <>
+            {t("Nie masz konta?")}{" "}
+            <Link to="/login" className="font-medium text-primary hover:underline">
+              {t("Wejdź do demo bez hasła")}
+            </Link>
+          </>
+        ) : SELF_REGISTRATION_ENABLED ? (
           <>
             {t("Nie masz jeszcze konta?")}{" "}
             <Link to="/register" className="font-medium text-primary hover:underline">

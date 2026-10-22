@@ -182,4 +182,6 @@ export const demoPublic: Record<string, string> = {
   "chwilowy limit obciążenia": "a temporary load limit",
   "publiczne demo na danych syntetycznych: model Claude przez API Anthropic (PRM_AI_MODE=demo-claude, tylko przy PRM_DEMO=1)":
     "public demo on synthetic data: Claude through the Anthropic API (PRM_AI_MODE=demo-claude, only with PRM_DEMO=1)",
+  "Nie masz konta?": "No account?",
+  "Wejdź do demo bez hasła": "Enter the demo without a password",
 };

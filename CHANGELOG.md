@@ -8,6 +8,17 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.30.1] — Publiczne demo: wyraźne wejście do logowania
+
+- **„Masz już konto? Zaloguj się”** na formularzu wejściowym demo, od razu
+  pod nagłówkiem — wcześniej był tylko mały odnośnik pod całym formularzem.
+  Ekran logowania w demo ma odnośnik z powrotem: „Nie masz konta? Wejdź do
+  demo bez hasła”.
+- Odnośnik do logowania ma czysty adres `/login?admin=true`; `/login?admin`
+  z dokumentacji działa dalej.
+- Język domyślny instalacji to nadal `PRM_LOCALE` (bez ustawienia —
+  angielski); demo publiczne może go ustawić jak każda instalacja.
+
 ## [2.30.0] — Publiczne demo: formularz wejściowy, konto gościa i żywa symulacja
 
 Wersja demonstracyjna z 2.27.0 była gotowa do pokazania, ale nie do

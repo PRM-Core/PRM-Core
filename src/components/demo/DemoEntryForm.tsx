@@ -1,7 +1,7 @@
 import { useNavigate, useRouter, Link } from "@tanstack/react-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { Loader2 } from "lucide-react";
+import { Loader2, LogIn } from "lucide-react";
 import { toast } from "sonner";
 
 import { AuthLayout } from "@/components/AuthLayout";
@@ -84,6 +84,20 @@ export function DemoEntryForm({ config }: { config: DemoEntryConfig }) {
         "Zostaw kontakt i wejdź od razu — bez hasła. Pacjenci są fikcyjni, a system pracuje na żywo: przychodzą leady, kończą się wizyty, automatyzacje wysyłają.",
       )}
     >
+      {/* Who already has an account — the operator's team — signs in here;
+          the form below is for everybody else. Up top, so nobody scrolls
+          past a whole form looking for it. */}
+      <div className="-mt-4 mb-5 flex items-center justify-between gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+        <span className="text-muted-foreground">{t("Masz już konto?")}</span>
+        <Link
+          to="/login"
+          search={{ admin: true }}
+          className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+        >
+          <LogIn className="h-4 w-4" />
+          {t("Zaloguj się")}
+        </Link>
+      </div>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3.5" noValidate>
           <div className="grid grid-cols-2 gap-3">
@@ -270,15 +284,6 @@ export function DemoEntryForm({ config }: { config: DemoEntryConfig }) {
               "Demo jest wspólne dla wszystkich odwiedzających i co noc o {hour}:00 wraca do stanu początkowego. Nie wpisuj w nim prawdziwych danych pacjentów. Nic, co system „wyśle”, nie wychodzi z serwera.",
               { hour: config.resetHour },
             )}
-          </p>
-          <p className="text-center text-xs">
-            <Link
-              to="/login"
-              search={{ admin: "1" }}
-              className="text-muted-foreground underline underline-offset-2"
-            >
-              {t("Logowanie dla administratora")}
-            </Link>
           </p>
         </form>
       </Form>
