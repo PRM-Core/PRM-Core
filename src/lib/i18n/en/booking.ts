@@ -64,4 +64,9 @@ export const booking: Record<string, string> = {
   Niekompletne: "Incomplete",
   "Nie skonfigurowano": "Not configured",
   "Wymaga uwagi": "Needs attention",
+  // Visit states (booking-system/status.ts) — looked up by key, so the checker does not see them.
+  Umówiona: "Booked",
+  Oczekuje: "Waiting",
+  Rozpoczęta: "In progress",
+  "Inny status": "Other status",
 };

@@ -29,6 +29,7 @@ import { warsawDay, warsawWallClockToIso } from "../visits/warsaw-time";
 import { logStep } from "../engine/log.server";
 import { ensureDemoOutbox } from "./outbox.server";
 import {
+  BOOKED_ONLINE,
   DEMO_BOOKING_SYSTEM_NAME,
   DEMO_DOCTORS,
   DEMO_DOCTOR_SYSTEM_IDS,
@@ -36,6 +37,8 @@ import {
   DEMO_SITES,
   LEAD_SOURCES,
   PATIENT_REPLIES,
+  SERVICE,
+  STARTED_ONLINE,
   pickOne,
   pickService,
   rng,
@@ -45,6 +48,8 @@ import {
 } from "./synthetic";
 import {
   ABANDONED_TAG,
+  BOOK_URL,
+  CLINIC,
   DEMO_SEGMENTS,
   DEMO_TEMPLATES,
   LEAD_48H_TAG,
@@ -57,6 +62,7 @@ import {
 } from "./scenarios";
 import { seedHistory } from "./history.server";
 import { t } from "@/lib/i18n";
+import { demoText } from "./language";
 
 /**
  * The demo's seed state, and the reset that brings it back.
@@ -222,7 +228,7 @@ async function wipe(): Promise<void> {
 
 // ── settings: senders, the engine's window ─────────────────────────────────
 
-export const DEMO_FROM_EMAIL = "recepcja@example.test";
+export const DEMO_FROM_EMAIL = demoText("recepcja@example.test", "frontdesk@example.test");
 export const DEMO_SMS_SENDER = "+48000999000";
 
 async function seedSettings(now: number): Promise<void> {
@@ -232,17 +238,17 @@ async function seedSettings(now: number): Promise<void> {
   if (settings)
     await db
       .update(emailSettings)
-      .set({ fromEmail: DEMO_FROM_EMAIL, fromName: "Przychodnia Demo", updatedAt: stamp })
+      .set({ fromEmail: DEMO_FROM_EMAIL, fromName: CLINIC, updatedAt: stamp })
       .where(eq(emailSettings.id, settings.id));
   else
     await db.insert(emailSettings).values({
       fromEmail: DEMO_FROM_EMAIL,
-      fromName: "Przychodnia Demo",
+      fromName: CLINIC,
       updatedAt: stamp,
     });
   await db.insert(emailSenders).values({
     id: "demo-sender",
-    name: "Przychodnia Demo",
+    name: CLINIC,
     email: "",
     note: "",
     isDefault: 1,
@@ -250,7 +256,7 @@ async function seedSettings(now: number): Promise<void> {
   });
   await db.insert(smsSenders).values({
     id: "demo-sms",
-    label: "Rejestracja",
+    label: demoText("Rejestracja", "Front desk"),
     value: DEMO_SMS_SENDER,
     kind: "number",
     isDefault: 1,
@@ -282,9 +288,9 @@ async function seedSettings(now: number): Promise<void> {
     .insert(contactFieldDefs)
     .values({
       key: NPS_FIELD,
-      label: "Ocena NPS (0–10)",
+      label: demoText("Ocena NPS (0–10)", "NPS score (0–10)"),
       type: "number",
-      hint: "Wpisywana przez ankietę po wizycie.",
+      hint: demoText("Wpisywana przez ankietę po wizycie.", "Filled in by the post-visit survey."),
       sortOrder: 900,
       createdAt: now,
       updatedAt: now,
@@ -303,7 +309,7 @@ async function seedSettings(now: number): Promise<void> {
       specialization,
       specKey: specialization.toLowerCase(),
       services: services.map((s) => ({ id: s.systemId, name: s.title })),
-      bookingUrl: "https://example.test/rezerwacja",
+      bookingUrl: demoText("https://example.test/rezerwacja", "https://example.test/booking"),
       active: 1,
       createdAt: now,
       updatedAt: now,
@@ -316,7 +322,10 @@ export const MARKETING_PER_WEEK = 2;
 
 // ── templates and automations ──────────────────────────────────────────────
 
-const FOOTER = `<p style="font-size:12px;color:#6b7280">Przychodnia Demo · dane symulowane, wiadomość nie została wysłana. ${merge("unsubscribeLink", "Wypisz się")}</p>`;
+const FOOTER = `<p style="font-size:12px;color:#6b7280">${CLINIC} · ${demoText(
+  "dane symulowane, wiadomość nie została wysłana.",
+  "simulated data, this message was not sent.",
+)} ${merge("unsubscribeLink", demoText("Wypisz się", "Unsubscribe"))}</p>`;
 
 export { DEMO_TEMPLATES, demoAutomations };
 
@@ -346,15 +355,15 @@ function templateItem(tpl: DemoTemplate, i: number, now: number): ContentItem {
     updatedAt: warsawDay(now),
     blocks: [
       makeBlock("header", {
-        logoText: "Przychodnia Demo",
-        tagline: "Dane symulowane",
+        logoText: CLINIC,
+        tagline: demoText("Dane symulowane", "Simulated data"),
         logoImageUrl: "",
       }),
       makeBlock("heading", { text: tpl.heading ?? tpl.name, align: "left" }),
       makeBlock("text", { html: tpl.text ?? "", align: "left" }),
       makeBlock("button", {
-        label: tpl.button ?? "Dalej",
-        url: "https://example.test/umow-wizyte",
+        label: tpl.button ?? demoText("Dalej", "Continue"),
+        url: BOOK_URL,
         align: "center",
       }),
       makeBlock("text", { html: FOOTER, align: "center" }),
@@ -495,7 +504,11 @@ async function insertPerson(
   const p = syntheticPerson(r, n);
   const id = `demo-${n}`;
   const consentSms = plan.consentSms ?? r() > 0.15;
-  const src = plan.source ?? { source: "Rejestracja online", medium: "rejestracja", campaign: "" };
+  const src = plan.source ?? {
+    source: BOOKED_ONLINE,
+    medium: demoText("rejestracja", "booking"),
+    campaign: "",
+  };
   const db = getDb();
 
   // Visits, oldest first, so "earlier no-shows" is known when the next is decided.
@@ -560,7 +573,7 @@ async function insertPerson(
       // A no-show stays "booked" — PRM Core infers it from the clock, as from a real system.
       systemStatus: outcome === "no_show" ? "booked" : outcome,
       stateEventSent: outcome === "booked" ? "" : outcome,
-      source: phone ? "telefon" : DEMO_BOOKING_SYSTEM_NAME,
+      source: phone ? demoText("telefon", "phone") : DEMO_BOOKING_SYSTEM_NAME,
       createdAt: Math.max(bookedAt, now - (plan.createdDaysAgo + 1) * DAY),
     });
   }
@@ -588,7 +601,10 @@ async function insertPerson(
     consentEmail: r() > 0.05 ? 1 : 0,
     consentSms: consentSms ? 1 : 0,
     consentProfiling: r() > 0.4 ? 1 : 0,
-    consentSource: plan.status === "lead" ? "formularz" : "rejestracja online",
+    consentSource:
+      plan.status === "lead"
+        ? demoText("formularz", "form")
+        : demoText("rejestracja online", "online booking"),
     consentUpdatedAt: now - plan.createdDaysAgo * DAY,
     customFields: {},
     externalPatientId: plan.status === "patient" ? 400_000 + n : null,
@@ -613,7 +629,7 @@ const whole = (r: () => number, a: number, b: number) => Math.floor(between(r, a
 async function seedPeople(ctx: Ctx): Promise<Seeded[]> {
   const { r } = ctx;
   const out: Seeded[] = [];
-  const flu = serviceByTitle("Szczepienie przeciw grypie");
+  const flu = serviceByTitle(SERVICE.flu);
 
   // Regular patients: history, one or two visits in the last two months, some upcoming.
   for (let i = 0; i < 90; i++) {
@@ -654,7 +670,7 @@ async function seedPeople(ctx: Ctx): Promise<Seeded[]> {
   for (let i = 0; i < 18; i++) {
     const created = whole(r, 450, 900);
     const n = whole(r, 1, 3);
-    const cardio = i < 10 ? serviceByTitle("Konsultacja kardiologiczna") : undefined;
+    const cardio = i < 10 ? serviceByTitle(SERVICE.cardiology) : undefined;
     out.push(
       await insertPerson(
         ctx,
@@ -779,7 +795,7 @@ async function seedPeople(ctx: Ctx): Promise<Seeded[]> {
           status: "lead",
           createdDaysAgo: whole(r, 0, 6),
           visitDays: [],
-          source: { source: "Rezerwacja online", medium: "www", campaign: "" },
+          source: { source: STARTED_ONLINE, medium: "www", campaign: "" },
           tags: [ABANDONED_TAG],
         },
         "abandoned",
@@ -819,7 +835,7 @@ async function seedSends(ctx: Ctx, people: Seeded[]): Promise<void> {
           id: randomUUID(),
           token,
           kind: "click",
-          url: "https://example.test/umow-wizyte",
+          url: BOOK_URL,
           occurredAt: Math.min(now - 30_000, openedAt + 60_000),
         });
     }
@@ -861,7 +877,10 @@ async function seedSends(ctx: Ctx, people: Seeded[]): Promise<void> {
       contactId: who.id,
       toPhone: who.phone,
       sender: DEMO_SMS_SENDER,
-      body: "Dzień dobry, potwierdzamy rezerwację wizyty w Przychodni Demo.",
+      body: demoText(
+        "Dzień dobry, potwierdzamy rezerwację wizyty w Przychodni Demo.",
+        "Hello, we confirm your visit at Demo Clinic.",
+      ),
       source: "automation",
       automationId: "demo-auto-confirm",
       sentAt: now - (i < 70 ? between(r, 0.2, 59.5) : between(r, 30.5, 59.5)) * DAY,
@@ -895,7 +914,10 @@ async function seedInbox(ctx: Ctx, people: Seeded[]): Promise<void> {
         contactId: who.id,
         channel: msg.channel,
         subject: msg.subject ? `Re: ${msg.subject}` : "",
-        body: "Dzień dobry, dziękujemy za wiadomość — rejestracja oddzwoni dziś do 16:00.",
+        body: demoText(
+          "Dzień dobry, dziękujemy za wiadomość — rejestracja oddzwoni dziś do 16:00.",
+          "Hello, thank you for your message — the front desk will call you back today by 4 p.m.",
+        ),
         source: "manual",
         occurredAt: at + between(r, 0.02, 0.3) * DAY,
       });
@@ -908,20 +930,32 @@ async function seedKnowledge(now: number): Promise<void> {
   const db = getDb();
   const entries = [
     [
-      "Godziny otwarcia",
-      "Filia Centrum: poniedziałek–piątek 8:00–20:00, sobota 8:00–14:00. Filia Północ i Filia Zachód: poniedziałek–piątek 9:00–18:00.",
+      demoText("Godziny otwarcia", "Opening hours"),
+      demoText(
+        "Filia Centrum: poniedziałek–piątek 8:00–20:00, sobota 8:00–14:00. Filia Północ i Filia Zachód: poniedziałek–piątek 9:00–18:00.",
+        "Downtown branch: Monday–Friday 8 a.m.–8 p.m., Saturday 8 a.m.–2 p.m. North branch and West branch: Monday–Friday 9 a.m.–6 p.m.",
+      ),
     ],
     [
-      "Płatności",
-      "Na miejscu przyjmujemy płatność kartą i gotówką. Ceny konsultacji są podane przy rezerwacji online.",
+      demoText("Płatności", "Payments"),
+      demoText(
+        "Na miejscu przyjmujemy płatność kartą i gotówką. Ceny konsultacji są podane przy rezerwacji online.",
+        "At the clinic we accept card and cash. Consultation prices are shown when you book online.",
+      ),
     ],
     [
-      "Przygotowanie do USG",
-      "Przed USG stawu nie trzeba być na czczo. Prosimy zabrać wcześniejsze wyniki badań obrazowych.",
+      demoText("Przygotowanie do USG", "Preparing for an ultrasound"),
+      demoText(
+        "Przed USG stawu nie trzeba być na czczo. Prosimy zabrać wcześniejsze wyniki badań obrazowych.",
+        "There is no need to fast before a joint ultrasound. Please bring any earlier imaging results.",
+      ),
     ],
     [
-      "Szczepienia przeciw grypie",
-      "Szczepimy dorosłych i dzieci od 6. miesiąca życia. Kwalifikacja odbywa się na miejscu, tuż przed szczepieniem — nie trzeba osobnej wizyty.",
+      demoText("Szczepienia przeciw grypie", "Flu shots"),
+      demoText(
+        "Szczepimy dorosłych i dzieci od 6. miesiąca życia. Kwalifikacja odbywa się na miejscu, tuż przed szczepieniem — nie trzeba osobnej wizyty.",
+        "We vaccinate adults and children from 6 months of age. The doctor checks you just before the shot — no separate visit is needed.",
+      ),
     ],
   ];
   for (const [title, content] of entries)
@@ -929,9 +963,15 @@ async function seedKnowledge(now: number): Promise<void> {
       .insert(knowledgeEntries)
       .values({ id: randomUUID(), title, content, createdAt: now, updatedAt: now });
   const gaps = [
-    ["Czy przy filii jest parking dla pacjentów?", 4],
-    ["Czy wyniki badań można dostać mailem?", 3],
-    ["Czy honorujecie skierowania z NFZ?", 2],
+    [
+      demoText(
+        "Czy przy filii jest parking dla pacjentów?",
+        "Is there parking for patients at the branch?",
+      ),
+      4,
+    ],
+    [demoText("Czy wyniki badań można dostać mailem?", "Can I get my test results by e-mail?"), 3],
+    [demoText("Czy honorujecie skierowania z NFZ?", "Do you accept insurance referrals?"), 2],
   ] as const;
   for (const [question, count] of gaps)
     await db.insert(knowledgeGaps).values({

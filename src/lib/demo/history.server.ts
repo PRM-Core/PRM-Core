@@ -20,24 +20,31 @@ import { recordInboundMessage } from "../inbox/inbox.server";
 import {
   DEMO_DOCTORS,
   DEMO_SITES,
+  BOOKED_ONLINE,
   DEMO_SERVICES,
   NPS_COMMENTS,
+  SERVICE,
   pickOne,
   pickService,
   serviceByTitle,
   type DemoService,
 } from "./synthetic";
 import {
+  BOOK_URL,
+  CLINIC,
+  DEMO_SEGMENTS,
   DEMO_TEMPLATES,
   DETRACTOR_TAG,
   NPS_FIELD,
   PROMOTER_TAG,
+  TPL,
   demoAutomations,
   type DemoAutomation,
 } from "./scenarios";
 import { noShowChance, warsawAt, type Cohort, type Ctx, type Seeded } from "./seed.server";
 import { NO_SHOW_GRACE_MS } from "../booking-system/status";
 import { t } from "@/lib/i18n";
+import { demoText } from "./language";
 
 /**
  * Months of the clinic's past, written the way the engine writes it: runs
@@ -101,6 +108,8 @@ const smsText = (template: string, firstName: string) =>
 const templateIdOf = (name: string) =>
   `demo-tpl-${DEMO_TEMPLATES.findIndex((x) => x.name === name) + 1}`;
 
+const segmentName = (id: string) => DEMO_SEGMENTS.find((x) => x.id === id)?.name ?? id;
+
 function nextNode(graph: AutomationGraph, from: string, handle: string): AutomationNode | null {
   const e = graph.edges.find(
     (x) =>
@@ -156,7 +165,7 @@ function addVisit(
     priceGrosze: svc.price * 100,
     systemStatus: state === "no_show" ? "booked" : state,
     stateEventSent: state === "booked" ? "" : state,
-    source: "Rejestracja online",
+    source: BOOKED_ONLINE,
     createdAt: bookedAt,
   });
 }
@@ -220,7 +229,7 @@ function writeRun(
           id: randomUUID(),
           token,
           kind: "click",
-          url: "https://example.test/umow-wizyte",
+          url: BOOK_URL,
           occurredAt: Math.min(now - 30_000, openAt + 2 * MIN),
         });
     }
@@ -484,15 +493,19 @@ async function campaignHistory(ctx: Ctx, people: Seeded[], w: Writer): Promise<v
   const newsletterAt = now - 22 * DAY;
   const audience = people.filter((p) => over40.has(p.id) && p.email);
   const newsletterId = "demo-campaign-40plus";
-  const pakiet = serviceByTitle("Pakiet profilaktyczny 40+")!;
+  const newsletterSubject = demoText(
+    "Jesienna profilaktyka: pakiet 40+ w nowej cenie",
+    "Fall prevention: the 40+ package at a new price",
+  );
+  const pakiet = serviceByTitle(SERVICE.package40)!;
   for (const who of audience) {
     const token = randomUUID();
     const sentAt = newsletterAt + Math.floor(r() * 40) * MIN;
     w.sends.push({
       token,
       toEmail: who.email,
-      subject: "Jesienna profilaktyka: pakiet 40+ w nowej cenie",
-      contentItemId: templateIdOf("Newsletter — profilaktyka 40+"),
+      subject: newsletterSubject,
+      contentItemId: templateIdOf(TPL.newsletter40),
       campaignId: newsletterId,
       sentAt,
     });
@@ -512,7 +525,7 @@ async function campaignHistory(ctx: Ctx, people: Seeded[], w: Writer): Promise<v
           id: randomUUID(),
           token,
           kind: "click",
-          url: "https://example.test/pakiet-40",
+          url: demoText("https://example.test/pakiet-40", "https://example.test/package-40"),
           occurredAt: openAt + 3 * MIN,
         });
         if (!PROTECTED.includes(who.cohort) && r() < 0.45)
@@ -524,10 +537,10 @@ async function campaignHistory(ctx: Ctx, people: Seeded[], w: Writer): Promise<v
   await db.insert(campaigns).values({
     id: newsletterId,
     kind: "newsletter",
-    templateName: "Newsletter — profilaktyka 40+",
+    templateName: TPL.newsletter40,
     segmentId: "demo-seg-40plus",
-    segmentName: "Profilaktyka 40+",
-    subject: "Jesienna profilaktyka: pakiet 40+ w nowej cenie",
+    segmentName: segmentName("demo-seg-40plus"),
+    subject: newsletterSubject,
     tags: ["newsletter-40plus"],
     scheduledAt: newsletterAt,
     status: "sent",
@@ -547,7 +560,10 @@ async function campaignHistory(ctx: Ctx, people: Seeded[], w: Writer): Promise<v
       contactId: who.id,
       toPhone: who.phone,
       sender: "+48000999000",
-      body: "Przychodnia Demo: ruszyły zapisy na szczepienia przeciw grypie. Odpisz TAK, oddzwonimy.",
+      body: demoText(
+        `${CLINIC}: ruszyły zapisy na szczepienia przeciw grypie. Odpisz TAK, oddzwonimy.`,
+        `${CLINIC}: flu shot bookings are open. Reply YES and we will call you.`,
+      ),
       source: "campaign",
       campaignId: smsId,
       sentAt: smsAt,
@@ -564,11 +580,11 @@ async function campaignHistory(ctx: Ctx, people: Seeded[], w: Writer): Promise<v
   await db.insert(campaigns).values({
     id: smsId,
     kind: "sms",
-    templateName: "Szczepienia — zapisy (SMS)",
+    templateName: demoText("Szczepienia — zapisy (SMS)", "Flu shots — bookings open (SMS)"),
     segmentId: "demo-seg-flu",
-    segmentName: "Szczepienia sezonowe",
-    subject: "Zapisy na szczepienia ruszyły",
-    tags: ["sms-szczepienia"],
+    segmentName: segmentName("demo-seg-flu"),
+    subject: demoText("Zapisy na szczepienia ruszyły", "Flu shot bookings are open"),
+    tags: [demoText("sms-szczepienia", "sms-flu-shots")],
     scheduledAt: smsAt,
     status: "sent",
     audienceCount: flu.length,
@@ -580,7 +596,7 @@ async function campaignHistory(ctx: Ctx, people: Seeded[], w: Writer): Promise<v
 }
 
 /** Who decided, in the seeded decision log — a role, not a person. */
-const DECIDED_BY = "Rejestracja (demo)";
+const DECIDED_BY = demoText("Rejestracja (demo)", "Front desk (demo)");
 
 /** What the front desk decided on the agent's recommendations — the decision log is not empty on day one. */
 function decisions(ctx: Ctx, w: Writer): void {

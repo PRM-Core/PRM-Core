@@ -20,6 +20,8 @@ import { emitEvent } from "../engine/events.server";
 import { demoOutbox, ensureDemoOutbox } from "./outbox.server";
 import { nextPersonNumber, noShowChance, templateId, warsawAt } from "./seed.server";
 import {
+  BOOKED_BY_PHONE,
+  BOOKED_ONLINE,
   DEMO_BOOKING_SYSTEM_NAME,
   DEMO_DOCTORS,
   DEMO_DOCTOR_SYSTEM_IDS,
@@ -27,6 +29,8 @@ import {
   LEAD_SOURCES,
   NPS_COMMENTS,
   PATIENT_REPLIES,
+  SERVICE,
+  STARTED_ONLINE,
   hashUnit,
   pickOne,
   pickService,
@@ -35,13 +39,16 @@ import {
 } from "./synthetic";
 import {
   ABANDONED_TAG,
+  BOOK_URL,
   NEW_PATIENT_TAG,
   NPS_FIELD,
+  TPL,
   VACCINATION_TAG,
   VACCINATION_VARIANTS,
 } from "./scenarios";
 import { warsawDay } from "../visits/warsaw-time";
 import { t } from "@/lib/i18n";
+import { demoText } from "./language";
 
 /**
  * The demo simulator — one step of a clinic's day, run on the engine clock.
@@ -149,10 +156,10 @@ async function abandonedBooking(r: () => number): Promise<boolean> {
     last_name: p.lastName,
     email: p.email,
     phone: p.phone,
-    source: "Rezerwacja online",
+    source: STARTED_ONLINE,
     medium: "www",
     campaign: "",
-    activity: "Rezerwacja online — niedokończona",
+    activity: demoText("Rezerwacja online — niedokończona", "Online booking — not finished"),
     details: svc.title,
     status: "Lead",
     tags: ABANDONED_TAG,
@@ -227,7 +234,7 @@ async function newBooking(
     zgoda_profilowanie: true,
     zgoda_regulamin: true,
     zgoda_marketingowa: r() > 0.3,
-    source: channel === "phone" ? "Telefon" : "Rejestracja online",
+    source: channel === "phone" ? BOOKED_BY_PHONE : BOOKED_ONLINE,
   });
   return result.ok;
 }
@@ -408,7 +415,7 @@ async function engage(now: number, out: SimulatorStep): Promise<void> {
     if (!has(s.token, "open") && (await recordEmailOpen(s.token, now))) out.opens++;
     if (hashUnit(`${s.token}:click`) >= 0.45 || has(s.token, "click")) continue;
     if (now < openAt + 2 * MIN) continue;
-    await recordEmailClick(s.token, "https://example.test/umow-wizyte", undefined, now);
+    await recordEmailClick(s.token, BOOK_URL, undefined, now);
     out.clicks++;
   }
 }
@@ -471,7 +478,7 @@ async function answerSurveys(now: number, out: SimulatorStep): Promise<void> {
     .from(emailSends)
     .where(
       and(
-        eq(emailSends.contentItemId, templateId("Ankieta NPS po wizycie")),
+        eq(emailSends.contentItemId, templateId(TPL.npsSurvey)),
         gt(emailSends.sentAt, now - 6 * 60 * MIN),
       ),
     )
@@ -573,7 +580,7 @@ async function bookVaccinations(r: () => number, now: number, out: SimulatorStep
       ),
     )
     .limit(50);
-  const flu = serviceByTitle("Szczepienie przeciw grypie");
+  const flu = serviceByTitle(SERVICE.flu);
   if (!flu) return;
   for (const p of picks) {
     if (!p.runId || !p.contactId) continue;
@@ -612,11 +619,11 @@ async function bookVaccinations(r: () => number, now: number, out: SimulatorStep
       visitAt: new Date(startsAt).toISOString(),
       cena: flu.price,
       idx_terminu: 100_000 + Math.floor(r() * 899_999_999),
-      tagi: ["szczepienia"],
+      tagi: [demoText("szczepienia", "flu-shot")],
       zgoda_email: true,
       zgoda_sms: c.consentSms === 1,
       zgoda_regulamin: true,
-      source: "Rejestracja online",
+      source: BOOKED_ONLINE,
     });
     if (result.ok) out.vaccinationBookings++;
   }

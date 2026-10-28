@@ -8,6 +8,22 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.30.2] — Demo w języku instalacji
+
+- **Dane demo są w języku instalacji** (`PRM_LOCALE`): nazwy i treść
+  szablonów, automatyzacje (z etykietami gałęzi, wariantów i ścieżek Agenta
+  AI), segmenty, tagi, usługi i specjalizacje, filie, nazwa przychodni
+  i nadawcy, baza wiedzy, kampanie oraz wiadomości pacjentów. Dotąd demo
+  z angielskim interfejsem pokazywało polską przychodnię. Instalacja
+  z `PRM_LOCALE=pl` dostaje dane po polsku jak wcześniej. Imiona i nazwiska
+  pacjentów zostają polskie — pochodzą z listy jawnie zmyślonych nazwisk.
+- Zmiana języka widać w danych po najbliższym nocnym resecie demo.
+- Statusy wizyt z systemu rezerwacji („Umówiona”, „Oczekuje”, „Rozpoczęta”,
+  „Inny status”) mają angielskie odpowiedniki — w instalacji angielskiej tytuł
+  wizyty kończył się polskim „— Umówiona”.
+- Nowy test: reset demo po angielsku w osobnym procesie, bez polskich tekstów
+  w tym, co widzi odwiedzający, i z ludźmi w każdym segmencie.
+
 ## [2.30.1] — Publiczne demo: wyraźne wejście do logowania
 
 - **„Masz już konto? Zaloguj się”** na formularzu wejściowym demo, od razu

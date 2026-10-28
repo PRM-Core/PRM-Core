@@ -21,6 +21,14 @@ Start it on an **empty database**, with **no integration keys** (SendGrid,
 Twilio, booking system, Meta, Canva) and no language model. On the first
 engine tick the demo seeds itself, so nothing else needs to run.
 
+The clinic's data — its templates, automations, segments, services, knowledge
+base and the patients' messages — is written in the installation's language,
+`PRM_LOCALE` (`en` by default, or `pl`). A visitor who switches the interface
+to the other language sees the interface translated and the clinic's data as
+it was written, as in a real installation. A changed `PRM_LOCALE` shows in the
+data after the next nightly reset. The patients' names stay Polish in both:
+they come from an obviously fictional list, which is what keeps them synthetic.
+
 **Never set `PRM_DEMO` on a clinic's installation.** The nightly reset deletes
 patients. As a second line of defence, the reset refuses to run on a database
 holding contacts that do not look like sample data. Sample data means
@@ -332,7 +340,7 @@ installation's own folder, not in this repository.
    classifies as public anyway: `PRM_AI_MODE=local` is for the perimeter.)
 3. **The `.env`**: `PRM_DEMO=1`, the `PRM_DEMO_*` variables above, one of
    the two AI blocks above, `APP_BASE_URL=https://demo.example`, a fresh
-   `DATABASE_URL`, `PRM_LOCALE=pl` (the demo's templates are Polish), and **no
+   `DATABASE_URL`, `PRM_LOCALE` (`en` or `pl` — the language of the demo's data), and **no
    integration keys** — SendGrid, Twilio, the booking system, Meta, Canva all
    empty.
 4. **TLS at a reverse proxy in front of the app only.** With Caddy (see
