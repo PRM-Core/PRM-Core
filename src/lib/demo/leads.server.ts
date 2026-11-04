@@ -14,6 +14,7 @@ import {
 } from "./lead-form";
 import { checkLoginAllowed, recordLoginFailure } from "../auth/throttle.server";
 import { countryName } from "./countries";
+import { notifyDemoLead } from "./lead-notify.server";
 import { t } from "@/lib/i18n";
 
 /**
@@ -80,7 +81,7 @@ export async function createVisitorAccount(now = Date.now()): Promise<string> {
 export async function storeDemoLead(
   lead: DemoLead,
   ctx: { userId: string | null; locale: string; now?: number },
-): Promise<{ id: string; returning: boolean }> {
+): Promise<{ id: string; returning: boolean; visits: number }> {
   const db = getDb();
   const now = ctx.now ?? Date.now();
   const wording = demoConsentWording();
@@ -100,7 +101,7 @@ export async function storeDemoLead(
     lastSeenAt: now,
   };
   const existing = await db
-    .select({ id: demoLeads.id })
+    .select({ id: demoLeads.id, visits: demoLeads.visits })
     .from(demoLeads)
     .where(eq(demoLeads.email, lead.email))
     .get();
@@ -109,13 +110,13 @@ export async function storeDemoLead(
       .update(demoLeads)
       .set({ ...fields, visits: sql`${demoLeads.visits} + 1` })
       .where(eq(demoLeads.id, existing.id));
-    return { id: existing.id, returning: true };
+    return { id: existing.id, returning: true, visits: existing.visits + 1 };
   }
   const id = randomUUID();
   await db
     .insert(demoLeads)
     .values({ id, email: lead.email, ...fields, visits: 1, createdAt: now });
-  return { id, returning: false };
+  return { id, returning: false, visits: 1 };
 }
 
 export type DemoLeadRow = typeof demoLeads.$inferSelect;
@@ -213,6 +214,8 @@ export async function acceptDemoEntry(
     return { ok: false, error: t("Sprawdź zaznaczone pola."), fields };
   }
   const userId = await createVisitorAccount(now);
-  await storeDemoLead(parsed.data, { userId, locale: ctx.locale, now });
+  const stored = await storeDemoLead(parsed.data, { userId, locale: ctx.locale, now });
+  // Not awaited: the visitor enters at once, the operator's e-mail follows.
+  void notifyDemoLead(parsed.data, { ...stored, locale: ctx.locale, at: now });
   return { ok: true, firstName: parsed.data.firstName, userId };
 }

@@ -42,7 +42,8 @@ addresses on `example.test`/`example.com`/`example.org` and numbers starting
    SendGrid, Twilio or the receiver. The switch sits inside the transports, so
    every path is covered: automations, campaigns, inbox replies, the agent and
    login codes. The sender address is still required, so a demo shows the same
-   errors a clinic would get.
+   errors a clinic would get. The one exception is optional and goes only to
+   the operator: the "New Lead - Demo PRM" e-mail (see the entry form below).
 2. **A banner** above every page says the data is simulated, when it resets,
    and links to **Sent in the demo** (`/demo`). That page shows the last 100
    messages: e-mails rendered as the patient would see them, SMS texts, and
@@ -214,8 +215,32 @@ sign-in's own throttle; no CAPTCHA). Then:
 
 The operator's administrator sees **Demo leads** (linked from the banner,
 `/demo-leads`) with a CSV export; each export is recorded in the audit trail.
-Demo mode keeps blocking every send, notifications about new leads included —
-the list is the place to look.
+
+### "New Lead - Demo PRM": an e-mail to the operator
+
+Optionally, every submission also sends the operator one e-mail, subject
+**New Lead - Demo PRM**, with the visitor's details, whether they are
+returning, and a link to `/demo-leads`. Reply-To is the visitor's address, so
+answering the notice answers the lead.
+
+```
+PRM_DEMO_LEAD_NOTIFY_TO=sales@demo.example   # who gets the notice — only ever this address
+PRM_DEMO_SMTP_HOST=smtp.demo.example         # the operator's own mailbox
+PRM_DEMO_SMTP_PORT=465                       # 465: TLS; 587: STARTTLS
+PRM_DEMO_SMTP_USER=noreply@demo.example
+PRM_DEMO_SMTP_PASSWORD=…                     # in .env only, never in a repository
+PRM_DEMO_SMTP_FROM=                          # optional; the login by default
+```
+
+This is **the one message the demo really sends**, and only to the address in
+`PRM_DEMO_LEAD_NOTIFY_TO` — never to an address a visitor typed. It goes over
+SMTP from the operator's mailbox, past the demo outbox, because the demo has
+no SendGrid key and every other send stays trapped. Without all four
+`PRM_DEMO_LEAD_NOTIFY_TO` / `PRM_DEMO_SMTP_HOST` / `_USER` / `_PASSWORD`
+there is no notice. It is sent after the lead is stored and never holds up
+the visitor; a failure is written to the engine log without the visitor's
+details. Check the settings with `bun scripts/demo-powiadomienie-test.ts`,
+which sends one notice about an obviously fictional lead.
 
 ### What a visitor may do
 

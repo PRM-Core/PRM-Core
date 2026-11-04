@@ -11,7 +11,9 @@ import process from "node:process";
  *    (`outbox.server.ts`) instead of calling SendGrid, Twilio or the receiver.
  *    The switch sits inside the transports themselves, so every path that
  *    sends — automations, campaigns, the inbox, the agent, login codes — is
- *    covered without any of them knowing about the demo.
+ *    covered without any of them knowing about the demo. The one exception
+ *    is optional and goes only to the operator: the "New Lead - Demo PRM"
+ *    e-mail (`lead-notify.server.ts`), over the operator's own SMTP mailbox.
  * 2. **The simulator runs on the engine clock** (`clock.server.ts`): leads,
  *    bookings, visits, opens, clicks and replies keep arriving.
  * 3. **The data is reset to the seed every night**, and on the first tick of

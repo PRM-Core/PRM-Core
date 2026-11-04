@@ -3,6 +3,8 @@ export const demo: Record<string, string> = {
   "Demo: dane przywrócone do stanu początkowego ({n} kontaktów, {v} wizyt).":
     "Demo: data reset to the starting state ({n} contacts, {v} visits).",
   "Demo: krok symulatora nie powiódł się: {err}": "Demo: a simulator step failed: {err}",
+  "Demo: powiadomienie o nowym leadzie nie wyszło: {err}":
+    "Demo: the new lead notice was not sent: {err}",
   "Do:": "To:",
   "Od:": "From:",
   "Jeszcze nic — pierwsze wiadomości pojawią się, gdy automatyzacje zareagują na nowych pacjentów z symulatora.":

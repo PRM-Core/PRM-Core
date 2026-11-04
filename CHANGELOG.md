@@ -8,6 +8,24 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.31.0] — Demo: e-mail „New Lead - Demo PRM” do operatora
+
+- **Powiadomienie o każdym zgłoszeniu z formularza wejściowego demo**:
+  e-mail z tytułem „New Lead - Demo PRM” — imię, nazwisko, e-mail, telefon,
+  stanowisko, placówka, kraj, zgoda marketingowa, język, godzina, czy to
+  powracający odwiedzający, i link do listy leadów. Adres zwrotny to adres
+  odwiedzającego, więc odpowiedź na powiadomienie trafia od razu do leada.
+- Jedyna wiadomość, którą demo naprawdę wysyła — i tylko na adres operatora
+  z `PRM_DEMO_LEAD_NOTIFY_TO`, nigdy na adres wpisany przez odwiedzającego.
+  Idzie przez SMTP skrzynki operatora (`PRM_DEMO_SMTP_*`; 465 = TLS,
+  587 = STARTTLS), z pominięciem podglądu „Wysłane w demo”; wszystko inne
+  w demo dalej niczego nie wysyła. Bez ustawień nie ma powiadomień.
+- Wysyłka nie opóźnia wejścia do demo; błąd trafia do dziennika silnika bez
+  danych odwiedzającego. Próba ustawień:
+  `bun scripts/demo-powiadomienie-test.ts`.
+- Własny, minimalny klient SMTP (bez nowych zależności), ze sprawdzaniem
+  certyfikatu i ochroną przed doklejaniem nagłówków.
+
 ## [2.30.2] — Demo w języku instalacji
 
 - **Dane demo są w języku instalacji** (`PRM_LOCALE`): nazwy i treść
