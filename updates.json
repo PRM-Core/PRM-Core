@@ -1,11 +1,11 @@
 {
   "latest": {
-    "version": "2.31.0",
-    "date": "2026-11-04",
-    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.31.0",
+    "version": "2.31.1",
+    "date": "2026-11-22",
+    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.31.1",
     "notes": {
-      "en": "Public demo: an optional “New Lead - Demo PRM” e-mail to the operator for every entry-form submission, sent from the operator's own SMTP mailbox.",
-      "pl": "Publiczne demo: opcjonalny e-mail „New Lead - Demo PRM” do operatora przy każdym zgłoszeniu z formularza wejściowego, wysyłany ze skrzynki SMTP operatora."
+      "en": "The AI key check script (scripts/sprawdz-klucz-ai.ts) now looks for the right variable on the public demo (ANTHROPIC_API_KEY).",
+      "pl": "Skrypt sprawdzania klucza AI (scripts/sprawdz-klucz-ai.ts) szuka w publicznym demo właściwej zmiennej (ANTHROPIC_API_KEY)."
     }
   },
   "messages": []

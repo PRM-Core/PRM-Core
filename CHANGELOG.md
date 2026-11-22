@@ -8,6 +8,13 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.31.1] — Sprawdzenie klucza AI w demo
+
+- `bun scripts/sprawdz-klucz-ai.ts` w trybie `PRM_AI_MODE=demo-claude`
+  szukał zmiennej `GEMINI_API_KEY` i zawsze odpowiadał „BRAK”. Nazwę zmiennej
+  bierze teraz z tej samej mapy co ekran Ustawienia → AI
+  (`ANTHROPIC_API_KEY` w demo).
+
 ## [2.31.0] — Demo: e-mail „New Lead - Demo PRM” do operatora
 
 - **Powiadomienie o każdym zgłoszeniu z formularza wejściowego demo**:

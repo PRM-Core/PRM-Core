@@ -1,6 +1,6 @@
 import process from "node:process";
 import { getAiConfig } from "../src/lib/ai/settings.server";
-import { priceCall } from "../src/lib/ai/provider.server";
+import { PROVIDER_ENV_VARS, priceCall } from "../src/lib/ai/provider.server";
 
 /**
  * Sprawdzenie klucza dostawcy AI — po rotacji, przed wygaśnięciem starego.
@@ -21,12 +21,9 @@ import { priceCall } from "../src/lib/ai/provider.server";
  */
 
 const config = await getAiConfig();
-const nazwaZmiennej =
-  config.providerId === "anthropic"
-    ? "ANTHROPIC_API_KEY"
-    : config.providerId === "openai"
-      ? "OPENAI_API_KEY"
-      : "GEMINI_API_KEY";
+// Ta sama mapa co ekran Ustawienia → AI; dawniej nazwy były wpisane tu na
+// sztywno i po zmianie dostawców (demo-claude) skrypt szukał złej zmiennej.
+const nazwaZmiennej = PROVIDER_ENV_VARS[config.providerId];
 
 const ustawiony = !!process.env[nazwaZmiennej];
 console.log(`Dostawca:  ${config.providerId} (${config.model})`);
