@@ -206,6 +206,14 @@ export const getAgentList = createServerFn({ method: "GET" })
     return agentList(data.key);
   });
 
+/** The report of the call-list policy in force, or null when the installation has none. */
+export const getCallPolicyReport = createServerFn({ method: "GET" })
+  .middleware([allowReporter])
+  .handler(async () => {
+    const { callPolicyReport } = await import("../agent/call-policy.server");
+    return callPolicyReport();
+  });
+
 // ── drafts ──────────────────────────────────────────────────────────────────
 
 export interface AgentDraftView {

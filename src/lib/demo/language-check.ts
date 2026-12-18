@@ -34,7 +34,9 @@ globalThis.fetch = (async () => {
   throw new Error("network is off in this check");
 }) as unknown as typeof fetch;
 
-const NOW = Date.parse("2026-10-14T10:00:00Z");
+// The real clock: segment membership ("has an upcoming visit") is read at the
+// time of the check, so a fixed date here goes stale as the calendar moves on.
+const NOW = Date.now();
 await resetDemo(NOW);
 const r = rng(7);
 for (let i = 1; i <= 120; i++) await simulateStep(NOW + i * 3 * 60_000, r);

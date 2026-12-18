@@ -607,3 +607,34 @@ Then in `.env`: `PRM_AI_LOCAL_ADAPTER_MODEL=bielik-prm`, next to
   falls back to the base model as well.
 - After retraining under the same name, run the comparison again before
   trusting the old score: the gate compares the last runs it has.
+
+## 13. A call-list policy (since 2.32.0)
+
+Out of the box the "Visits at risk of a no-show" list holds every upcoming
+visit whose risk is at least 30%. An installation can replace that rule with
+a **call-list policy**: a module that decides, for each scored upcoming
+visit, whether the front desk should call, what the call is worth, and why.
+
+The product ships no policy. It provides the place for one
+(`src/lib/agent/call-policy.ts`, `call-policy.server.ts`):
+
+- **A policy sees a visit, not a person**: the visit's id, start, price, the
+  no-show probability and its factors. No name, phone or e-mail.
+- **Its answer is stored once** in `agent_assignments`: an arm ("call",
+  "hold", …), whether the visit is on the call list, the call's expected
+  value in grosze and one sentence for the front desk. The arm is never
+  changed afterwards, so a policy that draws its arm at random compares like
+  with like.
+- **The outcome is written back** each night — attended, no-show, cancelled
+  or gone from the booking system — and the whole resolved history is handed
+  to the policy on its next run, so it can learn from what followed its
+  decisions.
+- **The list and a report** — with a policy in force the list is the
+  policy's, most valuable call first, with a "Call value" column; the
+  policy's own report (title, a summary, a few figures) is shown above it.
+
+A policy is a file `src/lib/agent/policies/<name>.policy.ts` exporting
+`policy: CallListPolicy` (found at build time), or one registered from code
+with `registerCallListPolicy`. `enabled()` is read on every run: a policy
+that answers `false` leaves the 30% rule in force. A policy that throws is
+logged in the engine log and stores nothing.

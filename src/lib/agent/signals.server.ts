@@ -434,6 +434,10 @@ export async function runAgentNightly(
   const model = await trainAndScoreNoShow(now);
   const skill = await recordModelSkill(model, now);
   if (skill) rows.push(skill);
+  // A call-list policy, when the installation has one, decides on the fresh
+  // scores and records how earlier decisions ended.
+  const { runCallListPolicy } = await import("./call-policy.server");
+  await runCallListPolicy(now);
   // Directions first: an enabled one may add to the recommendations.
   const { proposeDirections } = await import("./directions.server");
   await proposeDirections(now);

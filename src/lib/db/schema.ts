@@ -2172,6 +2172,42 @@ export const agentScores = sqliteTable(
 );
 
 /**
+ * What a call-list policy decided for a visit, and how the visit ended (see
+ * `agent/call-policy.ts`). One row per policy and visit. The arm is written
+ * once and never changed: a policy that draws its arm at random must find
+ * the same draw the next night. The outcome is filled in after the visit.
+ */
+export const agentAssignments = sqliteTable(
+  "agent_assignments",
+  {
+    /** `<policy>:<visit id>`. */
+    id: text("id").primaryKey(),
+    policy: text("policy").notNull(),
+    visitId: text("visit_id").notNull(),
+    contactId: text("contact_id").notNull(),
+    arm: text("arm").notNull(),
+    onCallList: integer("on_call_list").notNull().default(0),
+    /** What the call was expected to be worth, in grosze. */
+    valueGrosze: integer("value_grosze"),
+    /** No-show probability when the visit was assigned. */
+    probability: real("probability").notNull(),
+    priceGrosze: integer("price_grosze"),
+    reason: text("reason").notNull().default(""),
+    detail: text("detail", { mode: "json" }).notNull().$type<Record<string, unknown>>().default({}),
+    startsAt: integer("starts_at").notNull(),
+    assignedAt: integer("assigned_at").notNull(),
+    /** "" until the visit is over; then attended / no_show / cancelled / gone. */
+    outcome: text("outcome").notNull().default(""),
+    resolvedAt: integer("resolved_at"),
+  },
+  (t) => [
+    index("idx_agent_assignments_policy").on(t.policy, t.outcome),
+    index("idx_agent_assignments_visit").on(t.visitId),
+  ],
+);
+export type AgentAssignmentRow = typeof agentAssignments.$inferSelect;
+
+/**
  * What the agent proposes and a person decides on. A draft is a campaign
  * ready to approve: an audience (the contacts behind a signal), a channel and
  * a message written with placeholders. Approval turns the audience into a

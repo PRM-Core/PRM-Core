@@ -8,6 +8,22 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.32.0] — Miejsce na politykę listy telefonów
+
+- **Polityka listy telefonów** (`docs/AGENT.md`, rozdz. 13): instalacja może
+  zastąpić regułę „ryzyko nieobecności od 30%” własnym modułem, który dla
+  każdej nadchodzącej wizyty decyduje, czy rejestracja ma zadzwonić, ile ten
+  telefon jest wart i dlaczego. Produkt sam żadnej polityki nie zawiera — bez
+  niej wszystko działa jak dotąd.
+- Decyzje polityki są zapisywane raz na wizytę (`agent_assignments`,
+  migracja 0090) i nie zmieniają się przy kolejnych przeliczeniach; po
+  wizycie dopisywany jest jej wynik (odbyta, nieobecność, odwołana), a cała
+  historia wraca do polityki przy następnym przebiegu.
+- Polityka widzi wizytę, nie osobę: bez nazwiska, telefonu i e-maila.
+- Lista „Wizyty zagrożone nieobecnością” przy aktywnej polityce jest
+  ułożona od najbardziej wartościowego telefonu, ma kolumnę „Wartość
+  telefonu” (także w CSV) i kartę z raportem polityki.
+
 ## [2.31.1] — Sprawdzenie klucza AI w demo
 
 - `bun scripts/sprawdz-klucz-ai.ts` w trybie `PRM_AI_MODE=demo-claude`

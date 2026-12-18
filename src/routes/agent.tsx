@@ -59,6 +59,7 @@ import {
   type AgentEvaluationView,
   getAgentDrafts,
   getAgentList,
+  getCallPolicyReport,
   getAgentRecommendations,
   polishAgentBrief,
   rewriteAgentDraft,
@@ -68,6 +69,7 @@ import {
   type LanguageState,
 } from "@/lib/api/agent.functions";
 import type { AgentListRow, ListKey } from "@/lib/agent/drafts.server";
+import type { PolicyReport } from "@/lib/agent/call-policy";
 import { listReason } from "@/lib/agent/explain";
 import { PatientSummary } from "@/components/contact/PatientSummary";
 import { isReadOnlyRole } from "@/lib/auth/roles";
@@ -135,6 +137,8 @@ const DRAFT_STATUS: Record<string, { label: string; className: string }> = local
 }));
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+/** A value in grosze as whole złoty — what a call is worth, on the policy's list. */
+const zloty = (grosze: number) => `${Math.round(grosze / 100).toLocaleString(intlLocale())} zł`;
 function when(ms: number | null | undefined, withTime = false): string {
   if (!ms) return "—";
   return new Date(ms).toLocaleString(intlLocale(), {
@@ -844,6 +848,15 @@ function ListsTab({ listKey, onChange }: { listKey: ListKey; onChange: (k: ListK
       .catch(() => setRows([]));
   }, [listKey]);
   const risk = listKey === "high_risk";
+  /** A call-list policy, when the installation has one, prices each call and reports its results. */
+  const valued = risk && !!rows?.some((r) => r.valueGrosze !== undefined);
+  const [report, setReport] = useState<PolicyReport | null>(null);
+  useEffect(() => {
+    if (!risk) return;
+    getCallPolicyReport()
+      .then(setReport)
+      .catch(() => setReport(null));
+  }, [risk]);
 
   const exportCsv = () => {
     if (!rows) return;
@@ -856,6 +869,7 @@ function ListsTab({ listKey, onChange }: { listKey: ListKey; onChange: (k: ListK
       t("Następna wizyta"),
     ];
     if (risk) head.push(t("Ryzyko"), t("Wizyta"), t("Lekarz"));
+    if (valued) head.push(t("Wartość telefonu"));
     head.push(t("Dlaczego"));
     const esc = (v: string | number | null | undefined) =>
       `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -870,7 +884,8 @@ function ListsTab({ listKey, onChange }: { listKey: ListKey; onChange: (k: ListK
       ];
       if (risk)
         cells.push(r.probability !== undefined ? pct(r.probability) : "", r.visitTitle, r.doctor);
-      cells.push(listReason(listKey, r));
+      if (valued) cells.push(typeof r.valueGrosze === "number" ? zloty(r.valueGrosze) : "");
+      cells.push(r.policyReason || listReason(listKey, r));
       return cells.map(esc).join(";");
     });
     const blob = new Blob(["﻿" + [head.map(esc).join(";"), ...lines].join("\r\n")], {
@@ -909,6 +924,29 @@ function ListsTab({ listKey, onChange }: { listKey: ListKey; onChange: (k: ListK
           <Download className="h-3.5 w-3.5" /> CSV
         </Button>
       </div>
+      {risk && report && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">{report.title}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">{report.summary}</p>
+            {report.metrics.length > 0 && (
+              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {report.metrics.map((m) => (
+                  <div key={m.label} className="rounded-md border border-border p-3">
+                    <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                      {m.label}
+                    </dt>
+                    <dd className="text-lg font-semibold">{m.value}</dd>
+                    {m.note && <p className="text-[11px] text-muted-foreground">{m.note}</p>}
+                  </div>
+                ))}
+              </dl>
+            )}
+          </CardContent>
+        </Card>
+      )}
       {!rows ? (
         <Loading />
       ) : rows.length === 0 ? (
@@ -925,6 +963,7 @@ function ListsTab({ listKey, onChange }: { listKey: ListKey; onChange: (k: ListK
                   <>
                     <TableHead>{t("Wizyta")}</TableHead>
                     <TableHead>{t("Ryzyko")}</TableHead>
+                    {valued && <TableHead>{t("Wartość telefonu")}</TableHead>}
                   </>
                 ) : (
                   <>
@@ -972,6 +1011,11 @@ function ListsTab({ listKey, onChange }: { listKey: ListKey; onChange: (k: ListK
                         <TableCell className="font-semibold">
                           {r.probability !== undefined ? pct(r.probability) : "—"}
                         </TableCell>
+                        {valued && (
+                          <TableCell className="font-semibold whitespace-nowrap">
+                            {typeof r.valueGrosze === "number" ? zloty(r.valueGrosze) : "—"}
+                          </TableCell>
+                        )}
                       </>
                     ) : (
                       <>
@@ -980,12 +1024,12 @@ function ListsTab({ listKey, onChange }: { listKey: ListKey; onChange: (k: ListK
                       </>
                     )}
                     <TableCell className="text-muted-foreground text-xs max-w-[320px]">
-                      {listReason(listKey, r)}
+                      {r.policyReason || listReason(listKey, r)}
                     </TableCell>
                   </TableRow>
                   {open === `${r.contactId}-${i}` && (
                     <TableRow className="bg-muted/30 hover:bg-muted/30">
-                      <TableCell colSpan={6}>
+                      <TableCell colSpan={valued ? 7 : 6}>
                         <PatientSummary contactId={r.contactId} className="max-w-3xl" />
                       </TableCell>
                     </TableRow>

@@ -152,4 +152,7 @@ export const agentPage: Record<string, string> = {
     "No draft is awaiting a decision. The agent proposes a campaign when enough patients stand behind a signal — e.g. a recall for 10 or more people.",
   "Żadna wiadomość nie wyszła bez zatwierdzenia. Drafty czekają w PRM_Agent → Drafty.":
     "No message went out without approval. Drafts are waiting in PRM_Agent → Drafts.",
+  "Wartość telefonu": "Call value",
+  "PRM_Agent: polityka listy telefonów „{policy}” nie zadziałała: {err}":
+    "PRM_Agent: the call-list policy “{policy}” failed: {err}",
 };

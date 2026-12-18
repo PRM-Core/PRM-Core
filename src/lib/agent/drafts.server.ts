@@ -389,6 +389,9 @@ export interface AgentListRow {
   factors?: { feature: string; contribution: number }[];
   visitTitle?: string;
   doctor?: string;
+  /** With a call-list policy: what the call is worth (grosze) and the policy's sentence. */
+  valueGrosze?: number | null;
+  policyReason?: string;
 }
 
 export const LIST_KEYS = [
@@ -405,6 +408,35 @@ export type ListKey = (typeof LIST_KEYS)[number];
 export async function agentList(key: ListKey, now = Date.now()): Promise<AgentListRow[]> {
   const db = getDb();
   if (key === "high_risk") {
+    // A call-list policy, when one is in force, makes this list instead of
+    // the 30% rule: its assignments, most valuable call first.
+    const { policyCallList } = await import("./call-policy.server");
+    const assigned = await policyCallList(now);
+    if (assigned) {
+      const ids = assigned.map((a) => a.visitId);
+      const [visits, current] = ids.length
+        ? await Promise.all([
+            db.select().from(contactVisits).where(inArray(contactVisits.id, ids)),
+            db.select().from(agentScores).where(inArray(agentScores.visitId, ids)),
+          ])
+        : [[], []];
+      const visitOf = new Map(visits.map((v) => [v.id, v]));
+      const scoreOf = new Map(current.map((s) => [s.visitId, s]));
+      const people = await peopleById([...new Set(assigned.map((a) => a.contactId))]);
+      return assigned.map((a) => {
+        const v = visitOf.get(a.visitId);
+        return {
+          ...base(a.contactId, people.get(a.contactId)),
+          nextVisitAt: v?.startsAt ?? a.startsAt,
+          probability: scoreOf.get(a.visitId)?.score ?? a.probability,
+          factors: scoreOf.get(a.visitId)?.factors ?? [],
+          visitTitle: v?.title,
+          doctor: v?.doctor,
+          valueGrosze: a.valueGrosze,
+          policyReason: a.reason,
+        };
+      });
+    }
     const scores = await db
       .select()
       .from(agentScores)
