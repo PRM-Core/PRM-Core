@@ -21,6 +21,10 @@ Start it on an **empty database**, with **no integration keys** (SendGrid,
 Twilio, booking system, Meta, Canva) and no language model. On the first
 engine tick the demo seeds itself, so nothing else needs to run.
 
+Three upcoming visits start out cancelled and a few patients are on the
+waiting list, so PRM_Agent's **Freed slots** tab has slots and candidates
+from the first minute; the simulator's cancellations add more through the day.
+
 The clinic's data — its templates, automations, segments, services, knowledge
 base and the patients' messages — is written in the installation's language,
 `PRM_LOCALE` (`en` by default, or `pl`). A visitor who switches the interface

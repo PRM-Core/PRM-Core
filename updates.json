@@ -1,11 +1,11 @@
 {
   "latest": {
-    "version": "2.32.1",
+    "version": "2.33.0",
     "date": "2026-12-18",
-    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.32.1",
+    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.33.0",
     "notes": {
-      "en": "A place for a call-list policy: an installation's own module can decide which upcoming visits deserve a call, price each call and report its results. Without one, the 30% rule stays.",
-      "pl": "Miejsce na politykę listy telefonów: własny moduł instalacji może decydować, do których nadchodzących wizyt warto zadzwonić, wyceniać każdy telefon i raportować wyniki. Bez niego zostaje reguła 30%."
+      "en": "The patient queue: a new “Freed slots” tab in PRM_Agent lists cancelled visits whose time is still free and the patients worth offering each slot to — waiting list first — with a reason for every one.",
+      "pl": "Kolejka pacjentów: nowa zakładka „Wolne terminy” w PRM_Agent pokazuje odwołane wizyty z nadal wolnym terminem i pacjentów, którym warto go zaproponować — najpierw lista rezerwowa — z uzasadnieniem przy każdym."
     }
   },
   "messages": []

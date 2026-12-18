@@ -206,6 +206,14 @@ export const getAgentList = createServerFn({ method: "GET" })
     return agentList(data.key);
   });
 
+/** Freed slots (cancelled upcoming visits) with the patients worth offering them to. */
+export const getPatientQueue = createServerFn({ method: "GET" })
+  .middleware([allowReporter])
+  .handler(async () => {
+    const { loadPatientQueue } = await import("../agent/queue.server");
+    return loadPatientQueue();
+  });
+
 /** The report of the call-list policy in force, or null when the installation has none. */
 export const getCallPolicyReport = createServerFn({ method: "GET" })
   .middleware([allowReporter])

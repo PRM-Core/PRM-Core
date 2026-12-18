@@ -1005,6 +1005,60 @@ async function seedSegments(now: number): Promise<void> {
     );
 }
 
+/** The tag that puts a demo patient on the waiting list for an earlier date. */
+export const DEMO_WAITLIST_TAG = demoText("lista-rezerwowa", "waitlist");
+
+/**
+ * Freed slots from the first minute: three upcoming visits are cancelled —
+ * each with a doctor who has later visits, so the queue has somebody to
+ * offer the slot to — and a few patients with a later visit are on the
+ * waiting list. Already announced (`stateEventSent`), so no automation fires
+ * for a cancellation that is part of the seed.
+ */
+async function seedQueue(now: number): Promise<void> {
+  const db = getDb();
+  const upcoming = (await db.select().from(contactVisits))
+    .filter((v) => v.startsAt !== null && v.startsAt > now && v.systemStatus !== "cancelled")
+    .sort((a, b) => (a.startsAt as number) - (b.startsAt as number));
+  const laterOf = (doctor: string, after: number) =>
+    upcoming.filter((v) => v.doctor === doctor && (v.startsAt as number) > after + DAY);
+  const cancelled = new Set<string>();
+  const doctors = new Set<string>();
+  for (const v of upcoming) {
+    if (cancelled.size >= 3) break;
+    const at = v.startsAt as number;
+    // From tomorrow to ten days out, one slot per doctor, somebody to offer it to.
+    if (at < now + DAY || at > now + 10 * DAY || doctors.has(v.doctor)) continue;
+    if (laterOf(v.doctor, at).filter((x) => x.contactId !== v.contactId).length < 2) continue;
+    await db
+      .update(contactVisits)
+      .set({ systemStatus: "cancelled", stateEventSent: "cancelled" })
+      .where(eq(contactVisits.id, v.id));
+    cancelled.add(v.id);
+    doctors.add(v.doctor);
+  }
+  // The waiting list: patients whose visit is more than a week away.
+  const waiting = [
+    ...new Set(
+      upcoming
+        .filter((v) => !cancelled.has(v.id) && (v.startsAt as number) > now + 7 * DAY)
+        .map((v) => v.contactId),
+    ),
+  ].slice(0, 6);
+  for (const id of waiting) {
+    const c = await db
+      .select({ tags: contacts.tags })
+      .from(contacts)
+      .where(eq(contacts.id, id))
+      .get();
+    if (!c) continue;
+    await db
+      .update(contacts)
+      .set({ tags: [...new Set([...(c.tags ?? []), DEMO_WAITLIST_TAG])] })
+      .where(eq(contacts.id, id));
+  }
+}
+
 export interface DemoSeedSummary {
   contacts: number;
   visits: number;
@@ -1050,6 +1104,8 @@ export async function resetDemo(
     .update(engineEvents)
     .set({ processedAt: now })
     .where(isNull(engineEvents.processedAt));
+
+  await seedQueue(now);
 
   const { runAgentNightly } = await import("../agent/signals.server");
   await runAgentNightly(now);

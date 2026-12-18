@@ -8,6 +8,26 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.33.0] — Kolejka pacjentów: komu zaproponować zwolniony termin
+
+- **Nowa zakładka „Wolne terminy” w PRM_Agent** (`docs/AGENT.md`, rozdz. 14):
+  odwołane wizyty z najbliższych 14 dni, których termin jest nadal wolny,
+  a przy każdej do pięciu pacjentów, którym warto ten termin zaproponować —
+  z jednym zdaniem uzasadnienia i numerem telefonu.
+- Kolejność: lista rezerwowa (tag `lista-rezerwowa` albo `waitlist`),
+  późniejsza wizyta u tego samego lekarza, późniejsza wizyta w tej samej
+  specjalizacji, pacjenci bez umówionej kolejnej wizyty. W obrębie grupy
+  pierwszy jest ten, kto zyskuje najwięcej dni, potem ten, kto zwykle
+  przychodzi do tej placówki.
+- Poza listą: osoby bez numeru telefonu, z inną wizytą w ciągu trzech godzin
+  od terminu i ta, która właśnie ten termin odwołała.
+- To podpowiedź dla rejestracji — agent niczego nie wysyła i nie zmienia
+  w systemie rezerwacji. Lista liczy się przy każdym otwarciu, więc
+  odwołanie widać od razu, a termin znika z niej, gdy minie albo zostanie
+  ponownie zajęty.
+- Demo: trzy odwołane wizyty i kilku pacjentów na liście rezerwowej od
+  pierwszej minuty.
+
 ## [2.32.1] — Polityka listy telefonów: czy jest numer, opis listy
 
 - Polityka listy telefonów dostaje informację, czy kontakt w ogóle ma numer

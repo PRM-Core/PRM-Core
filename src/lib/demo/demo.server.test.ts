@@ -368,3 +368,33 @@ describe("demoResetHour", () => {
     }
   });
 });
+
+describe("the patient queue", () => {
+  test("a fresh demo has freed slots, each with somebody to offer it to, the waiting list first", async () => {
+    process.env.DATABASE_URL = dbUrl;
+    await resetDemo(NOW);
+    const { loadPatientQueue } = await import("../agent/queue.server");
+    const queue = await loadPatientQueue(NOW);
+    expect(queue.length).toBeGreaterThanOrEqual(2);
+    for (const slot of queue) {
+      expect(slot.startsAt).toBeGreaterThan(NOW);
+      expect(slot.candidates.length).toBeGreaterThan(0);
+      // Everybody offered a slot can be called.
+      expect(slot.candidates.every((c) => c.phone.trim() !== "")).toBe(true);
+    }
+    const kinds = queue.flatMap((s) => s.candidates.map((c) => c.kind));
+    expect(kinds).toContain("same_doctor");
+    // A waiting-list patient, where one fits a slot, is offered it before anybody else.
+    for (const slot of queue) {
+      const first = slot.candidates.findIndex((c) => c.kind === "waitlist");
+      if (first > 0)
+        expect(slot.candidates.slice(0, first).every((c) => c.kind === "waitlist")).toBe(true);
+    }
+    // The seeded cancellations start no automation: they are history, not news.
+    const cancelledRuns = await getDb()
+      .select()
+      .from(automationRuns)
+      .where(eq(automationRuns.automationId, "demo-auto-cancel"));
+    expect(cancelledRuns.every((r) => (r.startedAt ?? 0) <= NOW)).toBe(true);
+  });
+});

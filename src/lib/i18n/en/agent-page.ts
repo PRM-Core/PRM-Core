@@ -157,4 +157,30 @@ export const agentPage: Record<string, string> = {
     "PRM_Agent: the call-list policy “{policy}” failed: {err}",
   "Nadchodzące wizyty, przy których telefon z rejestracji się opłaca — od najbardziej wartościowego.":
     "Upcoming visits where a call from the front desk pays off — most valuable first.",
+  // The patient queue (freed slots)
+  "Wolne terminy": "Freed slots",
+  "Odwołane wizyty z najbliższych 14 dni, których termin jest nadal wolny — i pacjenci, którym warto go zaproponować. To podpowiedź dla rejestracji: nikt nie dostaje stąd wiadomości, a wizytę przenosi się w systemie rezerwacji.":
+    "Cancelled visits in the next 14 days whose time is still free — and the patients worth offering it to. A suggestion for the front desk: nobody is messaged from here, and the visit is moved in the booking system.",
+  "Żaden termin nie jest teraz wolny po odwołaniu.":
+    "No slot is free after a cancellation right now.",
+  "Mniej niż doba": "Less than a day away",
+  "Nie widać nikogo, komu ten termin można zaproponować: brak późniejszych wizyt u tego lekarza i w tej specjalizacji, zaległych kontroli i osób z listy rezerwowej.":
+    "Nobody to offer this slot to: no later visits with this doctor or in this specialty, no overdue follow-ups and nobody on the waiting list.",
+  "Komu zaproponować": "Offer it to",
+  "Pokazano {shown} z {all} pasujących osób — od najlepiej pasującej.":
+    "Showing {shown} of {all} matching people — best match first.",
+  "może przyjść o {days} wcześniej": "could come {days} sooner",
+  "może przyjść wcześniej": "could come sooner",
+  "Lista rezerwowa. Ma wizytę {date} — {sooner}.":
+    "On the waiting list. Has a visit on {date} — {sooner}.",
+  "Lista rezerwowa. Ostatnia wizyta u tego specjalisty {date}.":
+    "On the waiting list. Last visit with this specialist on {date}.",
+  "Ma wizytę u tego lekarza {date} — {sooner}.":
+    "Has a visit with this doctor on {date} — {sooner}.",
+  "Ma wizytę w tej specjalizacji {date}, u innego lekarza — {sooner}.":
+    "Has a visit in this specialty on {date}, with another doctor — {sooner}.",
+  "Ostatnia wizyta {date}, nic umówionego — zaległa kontrola.":
+    "Last visit on {date}, nothing booked — an overdue follow-up.",
+  "Zwykle przychodzi do tej placówki.": "Usually comes to this location.",
+  "Jedna wizyta ({date}), kolejnej nie umówiono.": "One visit ({date}), no next one booked.",
 };

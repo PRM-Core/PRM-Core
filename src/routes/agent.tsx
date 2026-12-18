@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   Bot,
+  CalendarClock,
   Check,
   ClipboardCopy,
   Compass,
@@ -60,6 +61,7 @@ import {
   getAgentDrafts,
   getAgentList,
   getCallPolicyReport,
+  getPatientQueue,
   getAgentRecommendations,
   polishAgentBrief,
   rewriteAgentDraft,
@@ -70,6 +72,8 @@ import {
 } from "@/lib/api/agent.functions";
 import type { AgentListRow, ListKey } from "@/lib/agent/drafts.server";
 import type { PolicyReport } from "@/lib/agent/call-policy";
+import type { QueueCandidateView, QueueSlotView } from "@/lib/agent/queue.server";
+import { count } from "@/lib/plural";
 import { listReason } from "@/lib/agent/explain";
 import { PatientSummary } from "@/components/contact/PatientSummary";
 import { isReadOnlyRole } from "@/lib/auth/roles";
@@ -85,8 +89,8 @@ import { intlLocale, localized, t } from "@/lib/i18n";
  * has its own throttle, quiet hours and consent gate.
  */
 
-type Tab = "recommendations" | "drafts" | "lists" | "brief" | "directions" | "log";
-const TABS: Tab[] = ["recommendations", "drafts", "lists", "brief", "directions", "log"];
+type Tab = "recommendations" | "drafts" | "lists" | "queue" | "brief" | "directions" | "log";
+const TABS: Tab[] = ["recommendations", "drafts", "lists", "queue", "brief", "directions", "log"];
 const LIST_KEYS: ListKey[] = [
   "recall_due",
   "first_visit_no_followup",
@@ -168,6 +172,13 @@ function AgentPage() {
     void loadDirections();
   }, [loadDirections]);
   const pending = directions.filter((d) => d.status === "proposed").length;
+  /** Freed slots, for the badge on the tab; the tab itself reads them again when opened. */
+  const [freed, setFreed] = useState(0);
+  useEffect(() => {
+    getPatientQueue()
+      .then((q) => setFreed(q.length))
+      .catch(() => setFreed(0));
+  }, [tab]);
 
   return (
     <div className="space-y-6">
@@ -199,6 +210,14 @@ function AgentPage() {
           <TabsTrigger value="lists" className="gap-1.5">
             <ClipboardCopy className="h-3.5 w-3.5" /> {t("Listy")}
           </TabsTrigger>
+          <TabsTrigger value="queue" className="gap-1.5">
+            <CalendarClock className="h-3.5 w-3.5" /> {t("Wolne terminy")}
+            {freed > 0 && (
+              <span className="rounded-full bg-primary text-primary-foreground text-[10px] px-1.5 leading-4">
+                {freed}
+              </span>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="brief" className="gap-1.5">
             <FileText className="h-3.5 w-3.5" /> {t("Brief")}
           </TabsTrigger>
@@ -225,6 +244,9 @@ function AgentPage() {
             listKey={search.list ?? "high_risk"}
             onChange={(list) => void navigate({ search: (s) => ({ ...s, tab: "lists", list }) })}
           />
+        </TabsContent>
+        <TabsContent value="queue" className="mt-4">
+          <QueueTab />
         </TabsContent>
         <TabsContent value="brief" className="mt-4">
           <BriefTab readOnly={readOnly} />
@@ -1045,6 +1067,143 @@ function ListsTab({ listKey, onChange }: { listKey: ListKey; onChange: (k: ListK
             </TableBody>
           </Table>
         </div>
+      )}
+    </div>
+  );
+}
+
+// ── the patient queue ──────────────────────────────────────────────────────
+
+/** One sentence: why this patient is offered this slot. */
+function queueReason(c: QueueCandidateView): string {
+  const days = c.daysEarlier ?? 0;
+  const sooner =
+    c.laterVisitAt !== null
+      ? days >= 1
+        ? t("może przyjść o {days} wcześniej", { days: count(days, "dzień", "dni", "dni") })
+        : t("może przyjść wcześniej")
+      : "";
+  let text: string;
+  switch (c.kind) {
+    case "waitlist":
+      text =
+        c.laterVisitAt !== null
+          ? t("Lista rezerwowa. Ma wizytę {date} — {sooner}.", {
+              date: when(c.laterVisitAt, true),
+              sooner,
+            })
+          : t("Lista rezerwowa. Ostatnia wizyta u tego specjalisty {date}.", {
+              date: when(c.lastVisitAt),
+            });
+      break;
+    case "same_doctor":
+      text = t("Ma wizytę u tego lekarza {date} — {sooner}.", {
+        date: when(c.laterVisitAt, true),
+        sooner,
+      });
+      break;
+    case "same_specialty":
+      text = t("Ma wizytę w tej specjalizacji {date}, u innego lekarza — {sooner}.", {
+        date: when(c.laterVisitAt, true),
+        sooner,
+      });
+      break;
+    case "overdue":
+      text = t("Ostatnia wizyta {date}, nic umówionego — zaległa kontrola.", {
+        date: when(c.lastVisitAt),
+      });
+      break;
+    default:
+      text = t("Jedna wizyta ({date}), kolejnej nie umówiono.", { date: when(c.lastVisitAt) });
+  }
+  return c.sameLocation ? `${text} ${t("Zwykle przychodzi do tej placówki.")}` : text;
+}
+
+function QueueTab() {
+  const [slots, setSlots] = useState<QueueSlotView[] | null>(null);
+  useEffect(() => {
+    getPatientQueue()
+      .then(setSlots)
+      .catch(() => setSlots([]));
+  }, []);
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        {t(
+          "Odwołane wizyty z najbliższych 14 dni, których termin jest nadal wolny — i pacjenci, którym warto go zaproponować. To podpowiedź dla rejestracji: nikt nie dostaje stąd wiadomości, a wizytę przenosi się w systemie rezerwacji.",
+        )}
+      </p>
+      {!slots ? (
+        <Loading />
+      ) : slots.length === 0 ? (
+        <Empty>{t("Żaden termin nie jest teraz wolny po odwołaniu.")}</Empty>
+      ) : (
+        slots.map((s) => (
+          <Card key={s.visitId}>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex flex-wrap items-center gap-2">
+                <span>{when(s.startsAt, true)}</span>
+                <span className="text-muted-foreground font-normal">· {s.doctor}</span>
+                {s.shortNotice && <Badge variant="destructive">{t("Mniej niż doba")}</Badge>}
+                {typeof s.priceGrosze === "number" && s.priceGrosze > 0 && (
+                  <Badge variant="secondary">{zloty(s.priceGrosze)}</Badge>
+                )}
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">
+                {[s.title, s.specialization, s.location].filter(Boolean).join(" · ")}
+              </p>
+            </CardHeader>
+            <CardContent>
+              {s.candidates.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    "Nie widać nikogo, komu ten termin można zaproponować: brak późniejszych wizyt u tego lekarza i w tej specjalizacji, zaległych kontroli i osób z listy rezerwowej.",
+                  )}
+                </p>
+              ) : (
+                <div className="rounded-lg border border-border overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{t("Komu zaproponować")}</TableHead>
+                        <TableHead>{t("Telefon")}</TableHead>
+                        <TableHead>{t("Dlaczego")}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {s.candidates.map((c) => (
+                        <TableRow key={c.contactId}>
+                          <TableCell>
+                            <Link
+                              to="/contacts/$id"
+                              params={{ id: c.contactId }}
+                              className="font-medium text-primary hover:underline"
+                            >
+                              {c.patient}
+                            </Link>
+                            <div className="text-[11px] text-muted-foreground">{c.prmId}</div>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">{c.phone || "—"}</TableCell>
+                          <TableCell className="text-muted-foreground text-xs max-w-[420px]">
+                            {queueReason(c)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+              {s.candidateCount > s.candidates.length && (
+                <p className="text-[11px] text-muted-foreground mt-2">
+                  {t("Pokazano {shown} z {all} pasujących osób — od najlepiej pasującej.", {
+                    shown: s.candidates.length,
+                    all: s.candidateCount,
+                  })}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        ))
       )}
     </div>
   );

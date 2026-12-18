@@ -639,3 +639,33 @@ A policy is a file `src/lib/agent/policies/<name>.policy.ts` exporting
 with `registerCallListPolicy`. `enabled()` is read on every run: a policy
 that answers `false` leaves the 30% rule in force. A policy that throws is
 logged in the engine log and stores nothing.
+
+## 14. The patient queue: freed slots (since 2.33.0)
+
+When a patient cancels, the slot is lost unless somebody else takes it. The
+**Freed slots** tab of PRM_Agent lists every cancelled visit of the next 14
+days whose time is still free — the doctor has no other visit at that time —
+and, for each, up to five patients worth offering it to, best first:
+
+1. **the waiting list** — patients tagged `lista-rezerwowa` or `waitlist`
+   whose later visit is with this doctor or in this specialty, or who have
+   nothing booked at all and were seen in this specialty before;
+2. **a later visit with the same doctor** — they could simply come sooner;
+3. **a later visit in the same specialty**, with another doctor;
+4. **no next visit** — the last visit in this specialty was eleven months
+   ago or more, or it was the only one, and nothing is booked there.
+
+Within a group, the patient who gains more days comes first, then the one
+who usually comes to the slot's location. Nobody is offered a slot who has
+no phone number, has another visit within three hours of it, or cancelled
+that very visit. Every candidate comes with one sentence saying why.
+
+It is a suggestion for the front desk. The agent reads the booking system
+and does not write to it: nobody is messaged from this tab, and the visit is
+moved in the booking system by a person. The list is computed on every read
+(`src/lib/agent/queue.ts`), so a cancellation shows up as soon as it is
+stored — by the booking webhook or the booking-system sync — and a slot
+disappears when its time passes or the doctor's calendar fills it again.
+
+To put a patient on the waiting list, add the tag `lista-rezerwowa` (or
+`waitlist`) on the contact card, or from an automation.
