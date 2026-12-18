@@ -8,6 +8,14 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.32.1] — Polityka listy telefonów: czy jest numer, opis listy
+
+- Polityka listy telefonów dostaje informację, czy kontakt w ogóle ma numer
+  telefonu (sam numer do niej nie trafia) — żeby nie wpisywać na listę
+  telefonów kogoś, do kogo nie da się zadzwonić.
+- Opis nad listą przy aktywnej polityce mówi, że to wizyty, przy których
+  telefon się opłaca, a nie „ryzyko od 30%”.
+
 ## [2.32.0] — Miejsce na politykę listy telefonów
 
 - **Polityka listy telefonów** (`docs/AGENT.md`, rozdz. 13): instalacja może

@@ -1,8 +1,8 @@
 {
   "latest": {
-    "version": "2.32.0",
+    "version": "2.32.1",
     "date": "2026-12-18",
-    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.32.0",
+    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.32.1",
     "notes": {
       "en": "A place for a call-list policy: an installation's own module can decide which upcoming visits deserve a call, price each call and report its results. Without one, the 30% rule stays.",
       "pl": "Miejsce na politykę listy telefonów: własny moduł instalacji może decydować, do których nadchodzących wizyt warto zadzwonić, wyceniać każdy telefon i raportować wyniki. Bez niego zostaje reguła 30%."

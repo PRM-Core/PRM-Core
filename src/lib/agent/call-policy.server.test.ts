@@ -153,8 +153,17 @@ describe("with a policy", () => {
     expect(run).toEqual({ policy: "stand-in", resolved: 0, assigned: 3, onCallList: 2 });
     // The policy sees the visit and its score — no name, phone or e-mail.
     expect(Object.keys(seen[0].visits[0]).sort()).toEqual(
-      ["contactId", "factors", "priceGrosze", "probability", "startsAt", "visitId"].sort(),
+      [
+        "contactId",
+        "factors",
+        "hasPhone",
+        "priceGrosze",
+        "probability",
+        "startsAt",
+        "visitId",
+      ].sort(),
     );
+    expect(seen[0].visits.every((v) => v.hasPhone === true)).toBe(true);
     const list = await agentList("high_risk", NOW);
     // a: 25% × 300 zł = 75 zł; b: 40% × 100 zł = 40 zł; c is held.
     expect(list.map((r) => [r.contactId, r.valueGrosze, r.policyReason])).toEqual([

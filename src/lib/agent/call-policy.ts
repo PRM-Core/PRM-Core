@@ -16,11 +16,16 @@
  * or are registered from code; the product itself ships none.
  */
 
-/** One scored upcoming visit, as a policy sees it. No name, phone or e-mail. */
+/**
+ * One scored upcoming visit, as a policy sees it. No name, phone number or
+ * e-mail — only whether there is a number to call at all.
+ */
 export interface PolicyVisit {
   visitId: string;
   contactId: string;
   startsAt: number;
+  /** The contact has a phone number: without one a call cannot be made. */
+  hasPhone: boolean;
   /** The visit's price in grosze, when the booking system gave one. */
   priceGrosze: number | null;
   /** No-show probability from the installation's model, 0–1. */

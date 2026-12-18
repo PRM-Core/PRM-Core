@@ -155,4 +155,6 @@ export const agentPage: Record<string, string> = {
   "Wartość telefonu": "Call value",
   "PRM_Agent: polityka listy telefonów „{policy}” nie zadziałała: {err}":
     "PRM_Agent: the call-list policy “{policy}” failed: {err}",
+  "Nadchodzące wizyty, przy których telefon z rejestracji się opłaca — od najbardziej wartościowego.":
+    "Upcoming visits where a call from the front desk pays off — most valuable first.",
 };

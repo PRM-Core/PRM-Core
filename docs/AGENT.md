@@ -619,7 +619,8 @@ The product ships no policy. It provides the place for one
 (`src/lib/agent/call-policy.ts`, `call-policy.server.ts`):
 
 - **A policy sees a visit, not a person**: the visit's id, start, price, the
-  no-show probability and its factors. No name, phone or e-mail.
+  no-show probability and its factors, and whether the contact has a phone
+  number at all. No name, phone number or e-mail.
 - **Its answer is stored once** in `agent_assignments`: an arm ("call",
   "hold", …), whether the visit is on the call list, the call's expected
   value in grosze and one sentence for the front desk. The arm is never

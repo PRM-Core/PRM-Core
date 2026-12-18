@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db/client.server";
-import { agentAssignments, agentScores, contactVisits } from "../db/schema";
+import { agentAssignments, agentScores, contacts, contactVisits } from "../db/schema";
 import { logStep } from "../engine/log.server";
 import type {
   AssignmentOutcome,
@@ -153,6 +153,15 @@ export async function runCallListPolicy(now = Date.now()): Promise<CallPolicyRun
         .from(contactVisits)
         .where(inArray(contactVisits.id, ids.slice(i, i + 400))))
         visits.set(v.id, v);
+    // Only whether a number exists reaches the policy, never the number.
+    const withPhone = new Set<string>();
+    const contactIds = [...new Set(fresh.map((s) => s.contactId))];
+    for (let i = 0; i < contactIds.length; i += 400)
+      for (const c of await db
+        .select({ id: contacts.id, phone: contacts.phone })
+        .from(contacts)
+        .where(inArray(contacts.id, contactIds.slice(i, i + 400))))
+        if ((c.phone ?? "").trim() !== "") withPhone.add(c.id);
     const input: PolicyVisit[] = [];
     for (const s of fresh) {
       const v = visits.get(s.visitId as string);
@@ -161,6 +170,7 @@ export async function runCallListPolicy(now = Date.now()): Promise<CallPolicyRun
         visitId: v.id,
         contactId: s.contactId,
         startsAt: v.startsAt,
+        hasPhone: withPhone.has(s.contactId),
         priceGrosze: v.priceGrosze ?? null,
         probability: s.score,
         factors: s.factors,

@@ -913,7 +913,13 @@ function ListsTab({ listKey, onChange }: { listKey: ListKey; onChange: (k: ListK
         ))}
       </div>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm text-muted-foreground">{LIST_HINTS[listKey]}</p>
+        <p className="text-sm text-muted-foreground">
+          {valued
+            ? t(
+                "Nadchodzące wizyty, przy których telefon z rejestracji się opłaca — od najbardziej wartościowego.",
+              )
+            : LIST_HINTS[listKey]}
+        </p>
         <Button
           size="sm"
           variant="outline"
