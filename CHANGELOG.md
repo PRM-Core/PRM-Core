@@ -8,6 +8,22 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.35.0] — Demo: agent sam odpowiada na wiadomość pacjenta
+
+- Nowa automatyzacja w demo: **„Wiadomość od pacjenta — Agent AI odpowiada
+  albo przekazuje”**. Gdy pacjent napisze SMS-em albo e-mailem, węzeł Agenta
+  AI odpowiada na to, na co odpowiada baza wiedzy (godziny, płatności,
+  przygotowanie do badania, potwierdzenie, spóźnienie), a resztę przekazuje:
+  terminy i skargi rejestracji, sprawy medyczne lekarzowi. Odpowiedź widać
+  w Skrzynce i w „Wysłane w demo”.
+- To istniejące możliwości produktu (wyzwalacz „Wiadomość od pacjenta”
+  i węzeł Agenta AI z prawem pisania wiadomości), teraz pokazane w demo
+  i opisane w `docs/AGENT.md`, rozdz. 16. Każda wiadomość agenta przechodzi
+  te same blokady co dotąd: fakt spoza bazy wiedzy, treść wyglądająca na
+  poradę medyczną albo brak zgody zatrzymują wysyłkę.
+- Automatyzacja ma własny limit 40 uruchomień modelu dziennie; bez modelu
+  wszystko trafia do rejestracji.
+
 ## [2.34.0] — Sprawa lekarska trafia do konkretnego specjalisty
 
 - Gdy triaż (reguły, model albo poprawka człowieka) uznaje wiadomość

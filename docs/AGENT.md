@@ -695,3 +695,31 @@ nobody has picked the conversation up, it is assigned to that account; a
 conversation somebody already holds is never taken from them. The reply
 draft stays a click away ("Suggest a reply"), written from the knowledge
 base and the patient's record, and nothing is sent without a person.
+
+## 16. Answering patients' messages on its own — an automation, not a default
+
+The inbox never sends anything by itself: "Suggest a reply" drafts, a person
+sends. An installation that wants routine messages answered without a
+person builds that as an **automation**, where the autonomy is granted
+explicitly and can be withdrawn by switching the automation off:
+
+- trigger **A patient's message** (`chat_message`; any channel, or one);
+- an **AI Agent** node with "may write messages" switched on, a goal that
+  says what to answer and what to hand on, and one path per outcome — put
+  the path that leads to a person **first**: without a model, over a limit
+  or after an error the node takes its first path;
+- whatever should follow each path — a tag for the front desk's list, an
+  end of the process.
+
+Every message the node writes is checked in code before it leaves (section
+3a): a price, time, date, phone number or link that is not in the knowledge
+base or the patient's record stops it, as does text that reads as medical
+advice or contains an internal identifier, and the consent gate applies as
+to any send. A stopped message is logged with the reason, the model is told
+why, and nothing goes out. The automation's own daily limit of model runs
+(`aiCallsPerDay`, 100 by default) keeps one busy inbox from spending the
+installation's whole budget.
+
+The public demo ships such an automation — "A patient's message — the AI
+Agent answers or hands it on" — with paths to the front desk, "answered"
+and the doctor, limited to 40 model runs a day.

@@ -1,11 +1,11 @@
 {
   "latest": {
-    "version": "2.34.0",
+    "version": "2.35.0",
     "date": "2026-12-18",
-    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.34.0",
+    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.35.0",
     "notes": {
-      "en": "A patient's medical question now goes to a named specialist — the doctor they mention, or the one from their last or next visit — shown in the inbox with the reason, and assigned to that doctor's account when there is one.",
-      "pl": "Pytanie medyczne pacjenta trafia teraz do konkretnego specjalisty — wymienionego w wiadomości albo z ostatniej lub najbliższej wizyty — z uzasadnieniem w Skrzynce i przypisaniem do konta tego lekarza, jeśli takie jest."
+      "en": "Demo: a new automation in which the AI Agent answers a patient's message from the knowledge base or hands it to the front desk or the doctor. The recipe is in docs/AGENT.md, section 16.",
+      "pl": "Demo: nowa automatyzacja, w której Agent AI odpowiada na wiadomość pacjenta z bazy wiedzy albo przekazuje ją rejestracji lub lekarzowi. Przepis w docs/AGENT.md, rozdz. 16."
     }
   },
   "messages": []

@@ -7,9 +7,10 @@
  * minutes: a lead welcomed and nudged until a visit is booked, reminders
  * with an SMS fallback, the no-show follow-up, NPS with a detractor alert and
  * a review request for promoters, recall per specialty, birthday and
- * win-back, an autumn vaccination campaign split A/B, and an AI Agent node
+ * win-back, an autumn vaccination campaign split A/B, an AI Agent node
  * choosing how to recover an abandoned booking — each with a goal, so the
- * automation list shows live conversion.
+ * automation list shows live conversion — and an AI Agent node that answers
+ * a patient's message from the knowledge base or hands it on.
  */
 import type {
   AutomationEdge,
@@ -312,6 +313,8 @@ export interface DemoAutomation {
   reentry: "always" | "never" | "after";
   /** How seeded history fills this automation — see history.server.ts. */
   history: { runs: number; conversion: number } | null;
+  /** Model runs a day for this automation's agent node; the product's default when absent. */
+  aiCallsPerDay?: number;
 }
 
 /** The split node's variants in the vaccination campaign — the simulator books by them. */
@@ -684,6 +687,62 @@ export function demoAutomations(): DemoAutomation[] {
       },
       goal: { key: "visit_scheduled", days: 7, exit: true },
       history: { runs: 38, conversion: 0.34 },
+    });
+  }
+
+  // 13. A patient writes — by SMS or e-mail. The AI Agent node answers what
+  //     the knowledge base answers (opening hours, payments, how to prepare,
+  //     "I confirm", "I'll be late") and hands everything else on: dates and
+  //     complaints to the front desk, anything medical to the doctor. The
+  //     product checks every message before it leaves — a fact that is not
+  //     in the knowledge base, or advice that reads as medical, stops it.
+  //     The first path is the safe one: without a model the conversation
+  //     goes to the front desk.
+  {
+    const t0 = trigger(0, "chat_message", {});
+    const ai = node("aiAgent", 1, 1, {
+      goal: demoText(
+        "Pacjent napisał do przychodni (treść jest w ostatnim zdarzeniu „contact.message_received”, pole preview). Jeśli to sprawa organizacyjna, na którą odpowiada baza wiedzy — godziny otwarcia, płatności, przygotowanie do badania — albo pacjent potwierdza obecność, uprzedza o spóźnieniu lub dziękuje, odpisz krótko w tym samym kanale i wybierz „answered”. Gdy pacjent chce zmienić albo odwołać termin, prosi o telefon, pyta o coś, czego nie ma w bazie wiedzy, albo składa skargę — niczego nie obiecuj i wybierz „frontdesk”. Pytania medyczne, o wyniki, leki i objawy — nie odpowiadaj i wybierz „doctor”. Na odpowiedzi z ankiety nie odpisuj: wybierz „frontdesk” tylko przy niskiej ocenie, w pozostałych przypadkach „answered” bez wysyłania wiadomości.",
+        "A patient wrote to the clinic (the text is in the latest “contact.message_received” event, field preview). If it is an organisational matter the knowledge base answers — opening hours, payments, how to prepare for a test — or the patient confirms, warns they will be late or says thank you, reply briefly on the same channel and choose “answered”. When the patient wants to change or cancel a date, asks for a call, asks something the knowledge base does not cover, or complains — promise nothing and choose “frontdesk”. Medical questions, results, drugs and symptoms — do not answer and choose “doctor”. Do not reply to survey answers: choose “frontdesk” only for a low score, otherwise “answered” without sending a message.",
+      ),
+      paths: [
+        { id: "frontdesk", label: demoText("Do rejestracji", "To the front desk") },
+        { id: "answered", label: demoText("Agent odpowiedział", "Answered by the agent") },
+        { id: "doctor", label: demoText("Do lekarza", "To the doctor") },
+      ],
+      config: { canWriteMessages: "1" },
+    });
+    const desk = action(2, 0, "change_tags", {
+      mode: "Dodaj",
+      tag: demoText("do-telefonu", "to-call"),
+    });
+    const done = action(2, 1, "end_process");
+    const doctor = action(2, 2, "change_tags", {
+      mode: "Dodaj",
+      tag: demoText("pytanie-do-lekarza", "question-for-doctor"),
+    });
+    add({
+      id: "demo-auto-reply",
+      name: demoText(
+        "Wiadomość od pacjenta — Agent AI odpowiada albo przekazuje",
+        "A patient's message — the AI Agent answers or hands it on",
+      ),
+      active: true,
+      flow: {
+        nodes: [t0, ai, desk, done, doctor],
+        edges: [
+          edge(t0, ai),
+          edge(ai, desk, "frontdesk"),
+          edge(ai, done, "answered"),
+          edge(ai, doctor, "doctor"),
+        ],
+      },
+      goal: null,
+      // An answer to a question is worth nothing at seven the next morning.
+      quietHours: "ignore",
+      history: null,
+      // Every patient's message costs a model run; the visitors' own budget comes first.
+      aiCallsPerDay: 40,
     });
   }
 

@@ -21,6 +21,13 @@ Start it on an **empty database**, with **no integration keys** (SendGrid,
 Twilio, booking system, Meta, Canva) and no language model. On the first
 engine tick the demo seeds itself, so nothing else needs to run.
 
+One automation answers patients on its own: **"A patient's message — the AI
+Agent answers or hands it on"**. When a simulated patient writes, the AI
+Agent node answers what the knowledge base answers and sends the rest to the
+front desk or the doctor; the reply appears in the inbox and in "Sent in the
+demo". It needs a model (with AI off it hands everything to the front desk)
+and is limited to 40 model runs a day, so the visitors' budget comes first.
+
 Three upcoming visits start out cancelled and a few patients are on the
 waiting list, so PRM_Agent's **Freed slots** tab has slots and candidates
 from the first minute; the simulator's cancellations add more through the day.

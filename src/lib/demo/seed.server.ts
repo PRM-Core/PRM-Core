@@ -411,6 +411,7 @@ async function seedAutomations(now: number): Promise<void> {
       goal: a.goal,
       quietHours: a.quietHours,
       reentry: a.reentry,
+      ...(a.aiCallsPerDay === undefined ? {} : { aiCallsPerDay: a.aiCallsPerDay }),
       updatedAt: new Date(now).toISOString(),
     });
   }
