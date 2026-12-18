@@ -63,6 +63,11 @@ export interface InboxThreadSummary {
     owner: TriageOwner | "";
     reason: string;
     source: "rules" | "model" | "person" | "";
+    /** The specialist a doctor's conversation belongs to; empty when none was found. */
+    doctor: string;
+    doctorBasis: "named" | "recent_visit" | "next_visit" | "last_visit" | "";
+    /** "YYYY-MM-DD" of the visit the choice rests on. */
+    doctorVisitDay: string;
   };
 }
 
@@ -72,6 +77,9 @@ function triageOf(r: {
   triageOwner: TriageOwner | "";
   triageReason: string;
   triageSource: "rules" | "model" | "person" | "";
+  triageDoctor: string;
+  triageDoctorBasis: "named" | "recent_visit" | "next_visit" | "last_visit" | "";
+  triageDoctorVisitAt: number | null;
 }): InboxThreadSummary["triage"] {
   return {
     urgency: r.triageUrgency,
@@ -79,6 +87,9 @@ function triageOf(r: {
     owner: r.triageOwner,
     reason: r.triageReason,
     source: r.triageSource,
+    doctor: r.triageDoctor,
+    doctorBasis: r.triageDoctorBasis,
+    doctorVisitDay: r.triageDoctorVisitAt ? formatDate(r.triageDoctorVisitAt).slice(0, 10) : "",
   };
 }
 
@@ -133,6 +144,8 @@ export const listInboxThreads = createServerFn({ method: "GET" })
       onlyUnread: z.boolean().optional(),
       onlyUrgent: z.boolean().optional(),
       includeClosed: z.boolean().optional(),
+      /** Only conversations sent to this specialist (the name as the triage stored it). */
+      doctor: z.string().max(200).optional(),
     }),
   )
   .handler(async ({ data }): Promise<InboxThreadSummary[]> => {
@@ -188,6 +201,7 @@ export const listInboxThreads = createServerFn({ method: "GET" })
         .filter((t) => {
           if (data.onlyUnread && t.unreadCount === 0) return false;
           if (data.onlyUrgent && t.triage.urgency !== "high") return false;
+          if (data.doctor && t.triage.doctor !== data.doctor) return false;
           if (data.channel && data.channel !== "all" && t.channel !== data.channel) return false;
           if (!search) return true;
           return (

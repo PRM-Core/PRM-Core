@@ -29,4 +29,14 @@ export const agentTriage: Record<string, string> = {
   "umówienie wizyty": "appointment",
   "wyniki badań": "test results",
   zwykłe: "ordinary",
+  // The specialist a doctor's conversation belongs to
+  "Wszyscy specjaliści": "All specialists",
+  "Dla: {doctor} — pacjent wymienia lekarza w wiadomości (wizyta {date}).":
+    "For: {doctor} — the patient names the doctor in the message (visit on {date}).",
+  "Dla: {doctor} — lekarz z ostatniej wizyty ({date}).":
+    "For: {doctor} — the doctor of the last visit ({date}).",
+  "Dla: {doctor} — lekarz z najbliższej wizyty ({date}).":
+    "For: {doctor} — the doctor of the next visit ({date}).",
+  "Dla: {doctor} — lekarz z ostatniej wizyty, dawno temu ({date}).":
+    "For: {doctor} — the doctor of the last visit, a long time ago ({date}).",
 };

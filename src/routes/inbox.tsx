@@ -92,6 +92,21 @@ const URGENCY_TONE: Record<string, string> = {
   low: "bg-muted text-muted-foreground",
 };
 
+/** One sentence: why the conversation went to this specialist. */
+function specialistReason(triage: InboxThreadSummary["triage"]): string {
+  const vars = { doctor: triage.doctor, date: triage.doctorVisitDay };
+  switch (triage.doctorBasis) {
+    case "named":
+      return tr("Dla: {doctor} — pacjent wymienia lekarza w wiadomości (wizyta {date}).", vars);
+    case "recent_visit":
+      return tr("Dla: {doctor} — lekarz z ostatniej wizyty ({date}).", vars);
+    case "next_visit":
+      return tr("Dla: {doctor} — lekarz z najbliższej wizyty ({date}).", vars);
+    default:
+      return tr("Dla: {doctor} — lekarz z ostatniej wizyty, dawno temu ({date}).", vars);
+  }
+}
+
 /** PRM_Agent's triage as chips: urgency when it is not the ordinary one, then topic and owner. */
 function TriageBadges({
   triage,
@@ -115,9 +130,9 @@ function TriageBadges({
           {TOPIC_LABELS[triage.topic]}
         </Badge>
       )}
-      {triage.owner && !compact && (
+      {triage.owner && (!compact || !!triage.doctor) && (
         <Badge variant="secondary" className={size}>
-          → {OWNER_LABELS[triage.owner]}
+          → {triage.doctor || OWNER_LABELS[triage.owner]}
         </Badge>
       )}
     </>
@@ -133,6 +148,10 @@ function InboxPage() {
   const [channelFilter, setChannelFilter] = useState("all");
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [onlyUrgent, setOnlyUrgent] = useState(false);
+  /** "all", or the specialist whose conversations to show. */
+  const [doctorFilter, setDoctorFilter] = useState("all");
+  /** Every specialist seen on the list so far — the filter keeps its options while one is chosen. */
+  const [doctors, setDoctors] = useState<string[]>([]);
   const [triaging, setTriaging] = useState(false);
   const [correcting, setCorrecting] = useState<{
     urgency: TriageUrgency;
@@ -152,11 +171,21 @@ function InboxPage() {
 
   const refreshThreads = useCallback(async () => {
     const rows = await listInboxThreads({
-      data: { search, channel: channelFilter, onlyUnread, onlyUrgent, includeClosed },
+      data: {
+        search,
+        channel: channelFilter,
+        onlyUnread,
+        onlyUrgent,
+        includeClosed,
+        doctor: doctorFilter === "all" ? undefined : doctorFilter,
+      },
     });
     setThreads(rows);
+    setDoctors((known) =>
+      [...new Set([...known, ...rows.map((r) => r.triage.doctor).filter(Boolean)])].sort(),
+    );
     return rows;
-  }, [search, channelFilter, onlyUnread, onlyUrgent, includeClosed]);
+  }, [search, channelFilter, onlyUnread, onlyUrgent, includeClosed, doctorFilter]);
 
   useEffect(() => {
     void refreshThreads();
@@ -332,6 +361,21 @@ function InboxPage() {
           >
             {tr("Z zamkniętymi")}
           </Button>
+          {doctors.length > 0 && (
+            <Select value={doctorFilter} onValueChange={setDoctorFilter}>
+              <SelectTrigger className="w-[210px] h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{tr("Wszyscy specjaliści")}</SelectItem>
+                {doctors.map((d) => (
+                  <SelectItem key={d} value={d}>
+                    {d}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <Select value={channelFilter} onValueChange={setChannelFilter}>
             <SelectTrigger className="w-[150px] h-9">
               <SelectValue />
@@ -467,6 +511,9 @@ function InboxPage() {
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
                       <TriageBadges triage={detail.thread.triage} />
                       <span className="text-muted-foreground">
+                        {detail.thread.triage.doctor
+                          ? `${specialistReason(detail.thread.triage)} `
+                          : ""}
                         {detail.thread.triage.reason}
                         {detail.thread.triage.source === "model"
                           ? ` · ${tr("ocena modelu w sieci placówki")}`

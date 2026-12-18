@@ -1827,6 +1827,18 @@ export const inboxThreads = sqliteTable(
       .default("")
       .$type<"rules" | "model" | "person" | "">(),
     triageAt: integer("triage_at"),
+    /**
+     * When the conversation is a doctor's: which one (the name as the visits
+     * carry it), on what basis and from which visit — see `agent/specialist.ts`.
+     * Empty when the triage did not send it to a doctor or the patient has no
+     * visit with one.
+     */
+    triageDoctor: text("triage_doctor").notNull().default(""),
+    triageDoctorBasis: text("triage_doctor_basis")
+      .notNull()
+      .default("")
+      .$type<"named" | "recent_visit" | "next_visit" | "last_visit" | "">(),
+    triageDoctorVisitAt: integer("triage_doctor_visit_at"),
     createdAt: integer("created_at").notNull(),
   },
   (t) => [

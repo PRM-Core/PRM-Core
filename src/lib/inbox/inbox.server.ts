@@ -132,6 +132,9 @@ async function ensureThread(input: {
     triageReason: "",
     triageSource: "" as const,
     triageAt: null,
+    triageDoctor: "",
+    triageDoctorBasis: "" as const,
+    triageDoctorVisitAt: null,
     createdAt: input.at,
   };
   await db.insert(inboxThreads).values(row);

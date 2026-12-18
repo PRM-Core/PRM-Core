@@ -1,11 +1,11 @@
 {
   "latest": {
-    "version": "2.33.0",
+    "version": "2.34.0",
     "date": "2026-12-18",
-    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.33.0",
+    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.34.0",
     "notes": {
-      "en": "The patient queue: a new “Freed slots” tab in PRM_Agent lists cancelled visits whose time is still free and the patients worth offering each slot to — waiting list first — with a reason for every one.",
-      "pl": "Kolejka pacjentów: nowa zakładka „Wolne terminy” w PRM_Agent pokazuje odwołane wizyty z nadal wolnym terminem i pacjentów, którym warto go zaproponować — najpierw lista rezerwowa — z uzasadnieniem przy każdym."
+      "en": "A patient's medical question now goes to a named specialist — the doctor they mention, or the one from their last or next visit — shown in the inbox with the reason, and assigned to that doctor's account when there is one.",
+      "pl": "Pytanie medyczne pacjenta trafia teraz do konkretnego specjalisty — wymienionego w wiadomości albo z ostatniej lub najbliższej wizyty — z uzasadnieniem w Skrzynce i przypisaniem do konta tego lekarza, jeśli takie jest."
     }
   },
   "messages": []

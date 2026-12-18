@@ -13,11 +13,19 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "prm-triage-"));
 const dbUrl = `file:${path.join(dir, "test.db")}`;
 process.env.DATABASE_URL = dbUrl;
 
-const { triageThread, triageDueThreads } = await import("./triage.server");
+const { triageThread, triageDueThreads, correctTriage } = await import("./triage.server");
 const { recordInboundMessage, recordOutboundMessage } = await import("../inbox/inbox.server");
 const { getDb } = await import("../db/client.server");
-const { agentDirections, contacts, engineLog, inboxMessages, inboxThreads } =
-  await import("../db/schema");
+const {
+  agentDirections,
+  agentExamples,
+  contacts,
+  contactVisits,
+  engineLog,
+  inboxMessages,
+  inboxThreads,
+  users,
+} = await import("../db/schema");
 const { eq } = await import("drizzle-orm");
 
 const realFetch = globalThis.fetch;
@@ -45,7 +53,16 @@ beforeEach(async () => {
     });
   }) as unknown as typeof fetch;
   const db = getDb();
-  for (const t of [agentDirections, contacts, engineLog, inboxMessages, inboxThreads])
+  for (const t of [
+    agentDirections,
+    agentExamples,
+    contacts,
+    contactVisits,
+    engineLog,
+    inboxMessages,
+    inboxThreads,
+    users,
+  ])
     await db.delete(t);
   await db.insert(agentDirections).values({
     key: "triage_by_model",
@@ -143,5 +160,126 @@ describe("triageDueThreads", () => {
     // The patient wrote again: one more look.
     await inbound("Nikt nie dzwoni!", NOW + 6);
     expect(await triageDueThreads(10, NOW + 7)).toBe(1);
+  });
+});
+
+describe("the specialist", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const visit = (id: string, doctor: string, daysFromNow: number) => ({
+    id,
+    contactId: "c1",
+    externalId: id,
+    title: "Konsultacja kardiologiczna",
+    doctor,
+    specialization: "Kardiologia",
+    location: "",
+    startsAt: NOW + daysFromNow * DAY,
+    source: "testsys",
+    systemStatus: daysFromNow < 0 ? "completed" : "booked",
+    createdAt: NOW - 30 * DAY,
+    priceGrosze: null,
+    systemVisitId: null,
+    stateEventSent: "",
+  });
+  const staff = (
+    id: string,
+    firstName: string,
+    lastName: string,
+    role: "admin" | "reporter" = "admin",
+  ) => ({
+    id,
+    email: `${id}@example.invalid`,
+    passwordHash: "x:y",
+    firstName,
+    lastName,
+    phone: "",
+    company: "",
+    role,
+    createdAt: "2026-01-01",
+  });
+  const threadRow = async (threadId: string) =>
+    getDb().select().from(inboxThreads).where(eq(inboxThreads.id, threadId)).get();
+
+  test("a doctor's conversation goes to the doctor of the recent visit", async () => {
+    process.env.PRM_AI_MODE = "off";
+    await getDb()
+      .insert(contactVisits)
+      .values([visit("v1", "dr Jan Demowski", -10), visit("v2", "lek. Ewa Wzorcowa", 5)]);
+    const { threadId } = await inbound("Dzień dobry, mam pytanie o wyniki badania.", NOW);
+    const r = await triageThread(threadId, NOW);
+    expect(r?.owner).toBe("doctor");
+    const row = await threadRow(threadId);
+    expect(row?.triageDoctor).toBe("dr Jan Demowski");
+    expect(row?.triageDoctorBasis).toBe("recent_visit");
+    expect(row?.triageDoctorVisitAt).toBe(NOW - 10 * DAY);
+    // No staff account carries the doctor's name: nobody is assigned.
+    expect(row?.assignedUserId).toBeNull();
+  });
+
+  test("a staff account with the doctor's name gets the conversation, unless somebody has it", async () => {
+    process.env.PRM_AI_MODE = "off";
+    await getDb()
+      .insert(contactVisits)
+      .values([visit("v1", "dr Jan Demowski", -10)]);
+    await getDb()
+      .insert(users)
+      .values([staff("u-doc", "Jan", "Demowski"), staff("u-view", "Jan", "Demowski", "reporter")]);
+    const first = await inbound("Pytanie o wyniki.", NOW);
+    await triageThread(first.threadId, NOW);
+    expect((await threadRow(first.threadId))?.assignedUserId).toBe("u-doc");
+    // Picked up by somebody else: a later message does not take it away.
+    await getDb()
+      .update(inboxThreads)
+      .set({ assignedUserId: "u-other" })
+      .where(eq(inboxThreads.id, first.threadId));
+    await inbound("Jeszcze jedno pytanie o wyniki.", NOW + 1);
+    await triageThread(first.threadId, NOW + 2);
+    const row = await threadRow(first.threadId);
+    expect(row?.assignedUserId).toBe("u-other");
+    expect(row?.triageDoctor).toBe("dr Jan Demowski");
+  });
+
+  test("not a doctor's matter: nobody is named", async () => {
+    process.env.PRM_AI_MODE = "off";
+    await getDb()
+      .insert(contactVisits)
+      .values([visit("v1", "dr Jan Demowski", -10)]);
+    const { threadId } = await inbound("Chcę odwołać wizytę", NOW);
+    const r = await triageThread(threadId, NOW);
+    expect(r?.owner).toBe("reception");
+    expect((await threadRow(threadId))?.triageDoctor).toBe("");
+  });
+
+  test("a doctor's matter, but no visit with a doctor: it stays with the role", async () => {
+    process.env.PRM_AI_MODE = "off";
+    const { threadId } = await inbound("Pytanie o wyniki badania.", NOW);
+    const r = await triageThread(threadId, NOW);
+    expect(r?.owner).toBe("doctor");
+    const row = await threadRow(threadId);
+    expect(row?.triageDoctor).toBe("");
+    expect(row?.triageDoctorVisitAt).toBeNull();
+  });
+
+  test("a correction to 'doctor' names the specialist; a correction away clears it", async () => {
+    process.env.PRM_AI_MODE = "off";
+    await getDb()
+      .insert(contactVisits)
+      .values([visit("v1", "dr Jan Demowski", -10)]);
+    const { threadId } = await inbound("Chcę odwołać wizytę", NOW);
+    await triageThread(threadId, NOW);
+    await correctTriage({
+      threadId,
+      triage: { urgency: "normal", topic: "other", owner: "doctor" },
+      decidedBy: "Rejestracja",
+      now: NOW + 1,
+    });
+    expect((await threadRow(threadId))?.triageDoctor).toBe("dr Jan Demowski");
+    await correctTriage({
+      threadId,
+      triage: { urgency: "normal", topic: "other", owner: "reception" },
+      decidedBy: "Rejestracja",
+      now: NOW + 2,
+    });
+    expect((await threadRow(threadId))?.triageDoctor).toBe("");
   });
 });

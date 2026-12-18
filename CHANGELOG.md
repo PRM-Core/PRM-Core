@@ -8,6 +8,21 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.34.0] — Sprawa lekarska trafia do konkretnego specjalisty
+
+- Gdy triaż (reguły, model albo poprawka człowieka) uznaje wiadomość
+  pacjenta za sprawę dla lekarza, agent wskazuje **którego**
+  (`docs/AGENT.md`, rozdz. 15): lekarza wymienionego w wiadomości,
+  lekarza z ostatniej wizyty z ostatnich 90 dni, z najbliższej wizyty albo
+  z ostatniej wizyty w ogóle. Wybór opiera się na wizytach pacjenta, nie na
+  treści medycznej wiadomości.
+- W Skrzynce rozmowa ma plakietkę z nazwiskiem specjalisty i zdanie
+  uzasadnienia, a listę można zawęzić do jednego specjalisty.
+- Jeśli konto w systemie ma to samo imię i nazwisko co lekarz, a rozmowy
+  nikt jeszcze nie podjął, zostaje do niego przypisana. Rozmowy, którą ktoś
+  już prowadzi, agent nie zabiera.
+- Migracja 0091: trzy kolumny w `inbox_threads`.
+
 ## [2.33.0] — Kolejka pacjentów: komu zaproponować zwolniony termin
 
 - **Nowa zakładka „Wolne terminy” w PRM_Agent** (`docs/AGENT.md`, rozdz. 14):

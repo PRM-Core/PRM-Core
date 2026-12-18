@@ -1,6 +1,8 @@
 import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import { getDb } from "../db/client.server";
-import { contacts, inboxMessages, inboxThreads } from "../db/schema";
+import { contacts, contactVisits, inboxMessages, inboxThreads, users } from "../db/schema";
+import { isDemoVisitorRole, isReadOnlyRole } from "../auth/roles";
+import { isSameDoctor, pickSpecialist } from "./specialist";
 import { AiProviderError, priceCall } from "../ai/provider.server";
 import { identifiersOf, redactText } from "../ai/redact";
 import { rememberTriage, triageExamples } from "./directions.server";
@@ -49,6 +51,62 @@ async function inboundText(threadId: string): Promise<string> {
     .map((m) => (m.subject ? `${m.subject}\n${m.body}` : m.body))
     .join("\n---\n")
     .slice(-TEXT_LIMIT);
+}
+
+/**
+ * The specialist a doctor's conversation belongs to, as columns of the
+ * thread — or the same columns emptied when it is not a doctor's or the
+ * patient has no visit with one. When a staff account carries the doctor's
+ * name and nobody has picked the conversation up, it is assigned to them.
+ */
+async function specialistPatch(
+  thread: { contactId: string; assignedUserId: string | null },
+  owner: string,
+  text: string,
+  now: number,
+): Promise<{
+  triageDoctor: string;
+  triageDoctorBasis: "named" | "recent_visit" | "next_visit" | "last_visit" | "";
+  triageDoctorVisitAt: number | null;
+  assignedUserId?: string;
+}> {
+  const none = { triageDoctor: "", triageDoctorBasis: "" as const, triageDoctorVisitAt: null };
+  if (owner !== "doctor") return none;
+  const db = getDb();
+  const visits = await db
+    .select({
+      doctor: contactVisits.doctor,
+      title: contactVisits.title,
+      startsAt: contactVisits.startsAt,
+      systemStatus: contactVisits.systemStatus,
+    })
+    .from(contactVisits)
+    .where(eq(contactVisits.contactId, thread.contactId));
+  const pick = pickSpecialist(text, visits, now);
+  if (!pick) return none;
+  const patch = {
+    triageDoctor: pick.doctor,
+    triageDoctorBasis: pick.basis,
+    triageDoctorVisitAt: pick.visitAt,
+  };
+  if (thread.assignedUserId) return patch;
+  const staff = await db
+    .select({
+      id: users.id,
+      firstName: users.firstName,
+      lastName: users.lastName,
+      role: users.role,
+      expiresAt: users.expiresAt,
+    })
+    .from(users);
+  const account = staff.find(
+    (u) =>
+      !isReadOnlyRole(u.role) &&
+      !isDemoVisitorRole(u.role) &&
+      !(u.expiresAt && u.expiresAt <= now) &&
+      isSameDoctor(pick.doctor, u.firstName, u.lastName),
+  );
+  return account ? { ...patch, assignedUserId: account.id } : patch;
 }
 
 /** Triage one thread from its latest inbound messages and record it. Null when the thread is gone. */
@@ -118,6 +176,7 @@ export async function triageThread(
       triageReason: result.reason,
       triageSource: result.source,
       triageAt: now,
+      ...(await specialistPatch(thread, result.owner, text, now)),
     })
     .where(eq(inboxThreads.id, threadId));
   return result;
@@ -144,6 +203,7 @@ export async function correctTriage(input: {
     .get();
   if (!thread) return { ok: false, error: t("Nie ma takiej rozmowy.") };
   const { urgency, topic, owner } = input.triage;
+  const text = await inboundText(input.threadId);
   await db
     .update(inboxThreads)
     .set({
@@ -153,10 +213,10 @@ export async function correctTriage(input: {
       triageReason: t("Ocena poprawiona przez: {who}.", { who: input.decidedBy }),
       triageSource: "person",
       triageAt: now,
+      ...(await specialistPatch(thread, owner, text, now)),
     })
     .where(eq(inboxThreads.id, input.threadId));
 
-  const text = await inboundText(input.threadId);
   const contact = await db.select().from(contacts).where(eq(contacts.id, thread.contactId)).get();
   await rememberTriage({
     text: redactText(text, contact ? identifiersOf(contact) : {}),

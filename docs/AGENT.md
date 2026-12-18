@@ -669,3 +669,29 @@ disappears when its time passes or the doctor's calendar fills it again.
 
 To put a patient on the waiting list, add the tag `lista-rezerwowa` (or
 `waitlist`) on the contact card, or from an automation.
+
+## 15. A doctor's conversation goes to a named specialist (since 2.34.0)
+
+The triage decides who a patient's message is for: the front desk, a doctor,
+billing or the manager. "A doctor" is a role; a clinic has many. When the
+triage — the rules, the model or a person correcting it — sends a
+conversation to a doctor, the agent now names which one
+(`src/lib/agent/specialist.ts`), from what the installation already knows
+about the patient and never from the medicine in the message:
+
+1. a doctor the patient **names** in the message, among the doctors of their
+   own visits (by surname, in any grammatical case);
+2. the doctor of the **most recent visit**, when it was in the last 90 days;
+3. the doctor of the **next visit**;
+4. the doctor of the **last visit**, however long ago.
+
+A patient with no visit that has a doctor gets nobody named; the
+conversation stays with the role for a coordinator to pass on.
+
+In the inbox the conversation shows the specialist's name with one sentence
+saying why, and the list can be narrowed to one specialist. When a staff
+account has the same first and last name as the doctor (titles aside) and
+nobody has picked the conversation up, it is assigned to that account; a
+conversation somebody already holds is never taken from them. The reply
+draft stays a click away ("Suggest a reply"), written from the knowledge
+base and the patient's record, and nothing is sent without a person.
