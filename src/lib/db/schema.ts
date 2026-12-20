@@ -1295,6 +1295,36 @@ export const contactVisits = sqliteTable(
     stateEventSent: text("ic_event_sent").notNull().default(""),
     /** Which system reported it: the booking webhook's source or the provider's name. */
     source: text("source").notNull().default(""),
+    /**
+     * Consent to earlier-slot offers — **per visit, not per patient**, and
+     * apart from the marketing consents: it is about handling this visit. It
+     * ends when the visit takes place, is cancelled or moved earlier, and after
+     * too many offers nobody answered (see `slots/engine.server.ts`).
+     */
+    earlierSlotOptIn: integer("earlier_slot_opt_in").notNull().default(0),
+    /** "You may also call me on the day of the visit" — needed for same-day offers by phone. */
+    sameDayCallOptIn: integer("same_day_call_opt_in").notNull().default(0),
+    /** Where the answer came from; empty = nobody has asked yet (a foreign booking channel). */
+    optInSource: text("opt_in_source")
+      .notNull()
+      .default("")
+      .$type<"online" | "phone" | "sms_followup" | "staff" | "">(),
+    optInAt: integer("opt_in_at"),
+    /**
+     * The consent question asked by SMS: which answer is awaited (`earlier`,
+     * then `same_day`), `done` once the patient answered or the question lapsed.
+     */
+    consentDialog: text("consent_dialog")
+      .notNull()
+      .default("")
+      .$type<"" | "earlier" | "same_day" | "done">(),
+    consentAskedAt: integer("consent_asked_at"),
+    /** Offers in a row the patient did not react to; any answer resets it. */
+    offersWithoutResponse: integer("offers_without_response").notNull().default(0),
+    /** The last offer made for this visit — at most one a day. */
+    lastOfferAt: integer("last_offer_at"),
+    /** Length of the visit in minutes, when the source sends it. */
+    durationMin: integer("duration_min"),
     createdAt: integer("created_at").notNull(),
   },
   (t) => [index("idx_contact_visits_contact").on(t.contactId, t.startsAt)],
@@ -2217,6 +2247,97 @@ export const agentAssignments = sqliteTable(
     index("idx_agent_assignments_visit").on(t.visitId),
   ],
 );
+
+// ── earlier-slot queue ──────────────────────────────────────────────────────
+
+export type SlotReleaseReason = "cancelled" | "rescheduled_earlier" | "staff";
+/**
+ * `pending_move`: a patient accepted, and the visit has to be moved by the
+ * reception in the booking system (installations whose schedule this product
+ * cannot write to, or with approval switched on).
+ */
+export type SlotReleaseStatus = "open" | "pending_move" | "filled" | "lost" | "expired";
+export type SlotLostReason = "late_cancel" | "no_candidates" | "no_acceptance" | "";
+export type SlotOfferChannel = "sms" | "voicebot" | "staff_call";
+export type SlotOfferStatus =
+  "sent" | "accepted" | "declined" | "expired" | "taken_by_other" | "no_answer";
+
+/**
+ * A slot freed by a cancellation (or by a patient moving to an earlier slot) —
+ * one row per freed visit. The queue engine offers it to patients who have a
+ * later visit of the same kind and agreed to be told; see `slots/`.
+ */
+export const slotReleases = sqliteTable(
+  "slot_releases",
+  {
+    id: text("id").primaryKey(),
+    /** The visit whose slot this was — one release per visit. */
+    visitId: text("visit_id").notNull().unique(),
+    /** Who gave the slot up. Never offered their own slot back. */
+    contactId: text("contact_id").notNull(),
+    doctor: text("doctor").notNull().default(""),
+    /** Service type: the visit's speciality, or its title when there is none. */
+    service: text("service").notNull().default(""),
+    title: text("title").notNull().default(""),
+    location: text("location").notNull().default(""),
+    startsAt: integer("starts_at").notNull(),
+    durationMin: integer("duration_min"),
+    releasedAt: integer("released_at").notNull(),
+    releaseReason: text("release_reason").notNull().$type<SlotReleaseReason>(),
+    /** The window the slot was in when it was freed: A (SMS waves), B (same-day calls), C (too late). */
+    releaseWindow: text("release_window").notNull().default("").$type<"A" | "B" | "C" | "">(),
+    status: text("status").notNull().default("open").$type<SlotReleaseStatus>(),
+    /** The visit that took the slot (the new one, once the move is written). */
+    filledByVisitId: text("filled_by_visit_id"),
+    filledByContactId: text("filled_by_contact_id"),
+    filledAt: integer("filled_at"),
+    /** How it was filled: an offer channel, `manual` (reception) or `outside` (booked past the queue). */
+    filledVia: text("filled_via").notNull().default(""),
+    /** By how many days the visit that took the slot was brought forward. */
+    daysEarlier: integer("days_earlier"),
+    lostReason: text("lost_reason").notNull().default("").$type<SlotLostReason>(),
+    closedAt: integer("closed_at"),
+    /** What the visit was worth, in grosze, when known. */
+    valueGrosze: integer("value_grosze"),
+    /** The reception stopped the automation for this slot. */
+    paused: integer("paused").notNull().default(0),
+    waveNo: integer("wave_no").notNull().default(0),
+  },
+  (t) => [
+    index("idx_slot_releases_status").on(t.status, t.startsAt),
+    index("idx_slot_releases_released").on(t.releasedAt),
+  ],
+);
+
+/** One offer of a freed slot to one patient, about one of their later visits. */
+export const slotOffers = sqliteTable(
+  "slot_offers",
+  {
+    id: text("id").primaryKey(),
+    releaseId: text("release_id").notNull(),
+    /** The candidate's later visit — the one that would be moved. */
+    visitId: text("visit_id").notNull(),
+    contactId: text("contact_id").notNull(),
+    channel: text("channel").notNull().$type<SlotOfferChannel>(),
+    waveNo: integer("wave_no").notNull().default(1),
+    sentAt: integer("sent_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    status: text("status").notNull().default("sent").$type<SlotOfferStatus>(),
+    respondedAt: integer("responded_at"),
+    rawResponse: text("raw_response").notNull().default(""),
+    /** Why the reception calls instead of the machine: `age65`, `first_visit`, … (comma-separated). */
+    staffReason: text("staff_reason").notNull().default(""),
+    daysEarlier: integer("days_earlier").notNull().default(0),
+    /** A clarifying question was already sent for this offer — asked once. */
+    clarifiedAt: integer("clarified_at"),
+  },
+  (t) => [
+    index("idx_slot_offers_release").on(t.releaseId, t.status),
+    index("idx_slot_offers_contact").on(t.contactId, t.status),
+    index("idx_slot_offers_visit").on(t.visitId),
+  ],
+);
+
 export type AgentAssignmentRow = typeof agentAssignments.$inferSelect;
 
 /**
@@ -2365,3 +2486,5 @@ export type ContactFieldDefRow = typeof contactFieldDefs.$inferSelect;
 export type ContactVisitRow = typeof contactVisits.$inferSelect;
 export type SegmentRow = typeof segments.$inferSelect;
 export type IntegrationCredentialRow = typeof integrationCredentials.$inferSelect;
+export type SlotReleaseRow = typeof slotReleases.$inferSelect;
+export type SlotOfferRow = typeof slotOffers.$inferSelect;

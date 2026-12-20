@@ -1107,6 +1107,9 @@ export async function resetDemo(
     .where(isNull(engineEvents.processedAt));
 
   await seedQueue(now);
+  // The earlier-slot queue: on, with consents on upcoming visits and a history.
+  const { seedSlotQueue } = await import("./slot-queue.server");
+  await seedSlotQueue(now);
 
   const { runAgentNightly } = await import("../agent/signals.server");
   await runAgentNightly(now);

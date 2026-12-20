@@ -398,3 +398,114 @@ describe("the patient queue", () => {
     expect(cancelledRuns.every((r) => (r.startedAt ?? 0) <= NOW)).toBe(true);
   });
 });
+
+describe("the earlier-slot queue in the demo", () => {
+  test("is on from the first minute, with consents, a history — and patients who answer", async () => {
+    process.env.DATABASE_URL = dbUrl;
+    await resetDemo(NOW);
+    const { getSlotQueueSettings, runSlotQueue } = await import("../slots/engine.server");
+    const { loadQueueReport, loadSlotPanel } = await import("../slots/panel.server");
+    const { answerQueueMessages, OFFER_FATES } = await import("./slot-queue.server");
+    const { hashUnit } = await import("./synthetic");
+    const { slotOffers, slotReleases } = await import("../db/schema");
+    const db = getDb();
+    const calls = fetchCalls;
+
+    const settings = await getSlotQueueSettings();
+    expect(settings.enabled).toBe(true);
+    expect(settings.askConsentBySms).toBe(true);
+
+    // The report has three weeks behind it: filled, lost for each reason, both channels.
+    const before = await loadQueueReport(30, NOW);
+    expect(before.totals.released).toBe(16);
+    expect(before.totals.filledByQueue).toBe(9);
+    expect(before.totals.filledOutside).toBe(1);
+    expect(before.totals.lostByReason).toEqual({
+      late_cancel: 3,
+      no_candidates: 1,
+      no_acceptance: 2,
+    });
+    expect(before.channels.sms.accepted).toBe(7);
+    expect(before.channels.staff_call.accepted).toBe(2);
+    expect(before.totals.medianDaysEarlier).toBeGreaterThan(5);
+    expect(before.totals.valueRecoveredGrosze).toBeGreaterThan(0);
+
+    // Consents sit on visits: most upcoming ones have the first, fewer the second,
+    // none the second without the first — and nobody is waiting to be asked.
+    const visits = await db.select().from(contactVisits);
+    const upcoming = visits.filter(
+      (v) => (v.startsAt ?? 0) > NOW && v.systemStatus !== "cancelled",
+    );
+    const earlier = upcoming.filter((v) => v.earlierSlotOptIn === 1);
+    expect(earlier.length).toBeGreaterThan(upcoming.length * 0.4);
+    expect(earlier.length).toBeLessThan(upcoming.length);
+    expect(upcoming.some((v) => v.sameDayCallOptIn === 1)).toBe(true);
+    expect(upcoming.every((v) => v.sameDayCallOptIn === 0 || v.earlierSlotOptIn === 1)).toBe(true);
+    expect(
+      visits.every((v) => v.consentDialog !== "earlier" && v.consentDialog !== "same_day"),
+    ).toBe(true);
+
+    // The first pass of the queue: the seeded cancellations become freed slots on offer.
+    const first = await runSlotQueue(NOW);
+    expect(first.enabled).toBe(true);
+    expect(first.released).toBeGreaterThanOrEqual(2);
+    const panel = await loadSlotPanel(NOW);
+    const live = panel.releases.filter((r) => r.status === "open");
+    expect(live.length).toBeGreaterThanOrEqual(2);
+    expect(live.flatMap((r) => r.offers).length).toBeGreaterThan(0);
+    // Nobody without the consent was offered anything.
+    const consenting = new Set(earlier.map((v) => v.id));
+    for (const o of await db.select().from(slotOffers)) {
+      if (o.id.startsWith("demo-offer-")) continue;
+      expect(consenting.has(o.visitId)).toBe(true);
+    }
+
+    // Three hours of the patients' side and the queue's clock, ten minutes a step.
+    let replies = 0;
+    for (let i = 1; i <= 18; i++) {
+      const at = NOW + i * 10 * 60 * 1000;
+      const step = await answerQueueMessages(at);
+      replies += step.offerReplies;
+      await runSlotQueue(at);
+    }
+
+    const offers = (await db.select().from(slotOffers)).filter((o) => !o.id.startsWith("demo-"));
+    const releases = (await db.select().from(slotReleases)).filter(
+      (r) => !r.id.startsWith("demo-"),
+    );
+    // Every answer is the one the offer's own fate fixes — never a random one.
+    const answered = offers.filter((o) => o.channel === "sms" && o.rawResponse !== "");
+    expect(answered.length).toBeLessThanOrEqual(replies);
+    for (const o of answered) {
+      const fate = hashUnit(`offer:${o.id}`);
+      expect(fate).toBeLessThan(OFFER_FATES.accept + OFFER_FATES.decline + OFFER_FATES.unclear);
+      if (o.status === "declined") {
+        expect(fate).toBeGreaterThanOrEqual(OFFER_FATES.accept);
+        expect(fate).toBeLessThan(OFFER_FATES.accept + OFFER_FATES.decline);
+      }
+    }
+    // A slot is never given twice, and whoever got it has the visit moved.
+    const after = await db.select().from(contactVisits);
+    for (const r of releases) {
+      const accepted = offers.filter((o) => o.releaseId === r.id && o.status === "accepted");
+      expect(accepted.length).toBeLessThanOrEqual(1);
+      if (r.status !== "filled" || accepted.length === 0) continue;
+      const won = accepted[0];
+      const old = after.find((v) => v.id === won.visitId);
+      expect(old?.systemStatus).toBe("cancelled");
+      const moved = after.filter(
+        (v) =>
+          v.contactId === won.contactId &&
+          v.startsAt === r.startsAt &&
+          v.systemStatus !== "cancelled",
+      );
+      expect(moved.length).toBe(1);
+      // The visit the winner left is itself a freed slot now — the chain.
+      expect(releases.some((x) => x.visitId === won.visitId)).toBe(true);
+    }
+    // Every message went to the demo outbox; nothing reached the network.
+    expect(fetchCalls).toBe(calls);
+    const outbox = await listDemoOutbox(500);
+    expect(outbox.length).toBeGreaterThan(0);
+  });
+});

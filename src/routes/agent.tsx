@@ -72,6 +72,7 @@ import {
 } from "@/lib/api/agent.functions";
 import type { AgentListRow, ListKey } from "@/lib/agent/drafts.server";
 import type { PolicyReport } from "@/lib/agent/call-policy";
+import { ReleasedSlots } from "@/components/agent/ReleasedSlots";
 import type { QueueCandidateView, QueueSlotView } from "@/lib/agent/queue.server";
 import { count } from "@/lib/plural";
 import { listReason } from "@/lib/agent/explain";
@@ -211,7 +212,7 @@ function AgentPage() {
             <ClipboardCopy className="h-3.5 w-3.5" /> {t("Listy")}
           </TabsTrigger>
           <TabsTrigger value="queue" className="gap-1.5">
-            <CalendarClock className="h-3.5 w-3.5" /> {t("Wolne terminy")}
+            <CalendarClock className="h-3.5 w-3.5" /> {t("Zwolnione terminy")}
             {freed > 0 && (
               <span className="rounded-full bg-primary text-primary-foreground text-[10px] px-1.5 leading-4">
                 {freed}
@@ -246,7 +247,7 @@ function AgentPage() {
           />
         </TabsContent>
         <TabsContent value="queue" className="mt-4">
-          <QueueTab />
+          <QueueTab isAdmin={user?.role === "admin"} />
         </TabsContent>
         <TabsContent value="brief" className="mt-4">
           <BriefTab readOnly={readOnly} />
@@ -1119,7 +1120,7 @@ function queueReason(c: QueueCandidateView): string {
   return c.sameLocation ? `${text} ${t("Zwykle przychodzi do tej placówki.")}` : text;
 }
 
-function QueueTab() {
+function QueueTab({ isAdmin }: { isAdmin: boolean }) {
   const [slots, setSlots] = useState<QueueSlotView[] | null>(null);
   useEffect(() => {
     getPatientQueue()
@@ -1128,9 +1129,13 @@ function QueueTab() {
   }, []);
   return (
     <div className="space-y-4">
+      <ReleasedSlots isAdmin={isAdmin} />
+      <h3 className="text-base font-semibold pt-2">
+        {t("Kogo jeszcze można zapytać telefonicznie")}
+      </h3>
       <p className="text-sm text-muted-foreground">
         {t(
-          "Odwołane wizyty z najbliższych 14 dni, których termin jest nadal wolny — i pacjenci, którym warto go zaproponować. To podpowiedź dla rejestracji: nikt nie dostaje stąd wiadomości, a wizytę przenosi się w systemie rezerwacji.",
+          "Odwołane wizyty z najbliższych 14 dni, których termin jest nadal wolny — i pacjenci, którym warto go zaproponować, także ci bez zgody na oferty SMS. To podpowiedź dla rejestracji: nikt nie dostaje stąd wiadomości.",
         )}
       </p>
       {!slots ? (

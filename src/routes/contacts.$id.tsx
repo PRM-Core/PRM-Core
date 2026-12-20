@@ -49,6 +49,7 @@ import {
 } from "lucide-react";
 import type { ComponentType } from "react";
 import { AgentWhyCard } from "@/components/contact/AgentWhyCard";
+import { EarlierSlotConsent } from "@/components/contact/EarlierSlotConsent";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1164,6 +1165,10 @@ function ContactDetail() {
               )
             }
           />
+
+          {/* The earlier-slot consents of the upcoming visits — on the first
+              tab, where the front desk is while the patient is on the phone. */}
+          <EarlierSlotConsent contactId={contact.id} />
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <Card className="border-border/60 shadow-sm">

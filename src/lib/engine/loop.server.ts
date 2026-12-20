@@ -9,6 +9,7 @@ import { purgeExpiredSegments } from "../segments/segments.server";
 import { maybeCheckForUpdates } from "../updates/check.server";
 import { maybeRunAgentNightly } from "../agent/signals.server";
 import { maybeTriageInbox } from "../agent/triage.server";
+import { maybeRunSlotQueue } from "../slots/engine.server";
 import { maybePrefetchSummaries } from "../ai/contact-agent.server";
 import { maybeRunDemo } from "../demo/clock.server";
 import { t } from "@/lib/i18n";
@@ -119,6 +120,10 @@ export async function runTickOnce(): Promise<TickResult | null> {
     // Sygnały PRM_Agenta — raz na dobę po 2:00, na tym samym zegarze. Sama
     // funkcja pilnuje jednokrotności i loguje własne błędy.
     await maybeRunAgentNightly();
+    // The earlier-slot queue: a cancelled visit's slot goes to patients who
+    // agreed to be told. On this clock so it reacts within seconds; it paces
+    // itself (a pass every 15 s) and does nothing until the clinic turns it on.
+    await maybeRunSlotQueue();
     // New patient messages get a look within a minute: urgency, topic, owner.
     await maybeTriageInbox();
     // PRM_Agent summaries for today's and tomorrow's patients, written before

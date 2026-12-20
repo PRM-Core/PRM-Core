@@ -723,3 +723,123 @@ installation's whole budget.
 The public demo ships such an automation — "A patient's message — the AI
 Agent answers or hands it on" — with paths to the front desk, "answered"
 and the doctor, limited to 40 model runs a day.
+
+## 17. The earlier-slot queue: a freed slot is offered by SMS (since 2.36.0)
+
+Section 14 is a list for a person to phone from. This is the other half: when
+a visit is cancelled, the engine itself offers the freed slot to patients who
+**already have a later visit of the same kind and agreed to be told** — and
+moves the visit of the first one who says yes. There is no separate waiting
+list to sign up for: the consent sits on the visit.
+
+It is **off until an administrator turns it on** (PRM_Agent → Freed slots →
+Queue settings). The view, the report and the settings are in the same tab,
+above the phone list of section 14.
+
+### The consent — per visit, about handling the visit
+
+Two answers are stored on each visit (`contact_visits`), with their source
+(`online`, `phone`, `sms_followup`, `staff`) and time:
+
+- `earlierSlotOptIn` — "tell me if an earlier slot opens";
+- `sameDayCallOptIn` — "you may also call me on the day of the visit" (only
+  meaningful with the first).
+
+They come from three places: the **booking webhook** (fields in
+`docs/WEBHOOK-BOOKING.md`), the **front desk** on the patient's card (the
+card shows the two questions to read out), and — when the setting "ask for
+the consent by SMS" is on — an **SMS question** to a patient whose booking
+channel sent no answer at all. A channel that never asked is not a refusal;
+a `false` is, and such a patient is not asked again.
+
+The consent ends when the visit takes place, is cancelled or is moved to an
+earlier slot, when the patient replies `STOP OFERTY` / `STOP OFFERS`, or
+after ten offers in a row without any reaction (configurable). It is not a
+marketing consent and is not gated by one: it concerns the patient's own
+visit. Only a do-not-contact mark blocks it.
+
+### Three windows, counted from the freed slot's start
+
+| Window | When                             | What happens                                                                                                                                  |
+| ------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A**  | tomorrow or later                | SMS in waves of five; a wave expires after 120 min (two days ahead or more), 45 min (24–48 h), 30 min (tomorrow), then the next wave goes out |
+| **B**  | today, three hours or more ahead | phone only, and only patients with the same-day consent; one at a time                                                                        |
+| **C**  | less than three hours ahead      | nobody is disturbed; the slot is recorded as lost to a late cancellation                                                                      |
+
+The three-hour threshold, the wave size and the expiry times are settings;
+the threshold can differ per service. SMS go out between 08:00 and 20:00 and
+calls in the front desk's hours — a slot freed at night waits for the morning.
+
+A candidate has a **later** visit with the same doctor (or the same service,
+or both — a setting), at the same site, not longer than the freed slot, a
+phone number, no other visit colliding with the freed slot, and has not been
+offered anything else that day. The order is one weighted score: how many
+days the patient gains (half of it), how often they answered earlier offers,
+whether the service is marked as a priority, and how long ago the consent
+was given.
+
+### First to confirm wins — and the chain
+
+A reply of `TAK` / `YES` claims the slot with one conditional update, so two
+answers arriving in the same second cannot both win. The winner gets a
+confirmation; a patient who answers afterwards gets "the slot has already
+been taken, your visit stays as it is" (or everybody gets it at once — a
+setting). An unclear answer gets one clarifying question; a question from
+the patient goes to the inbox like any other message, and the offer stays
+open. A reply to an offer is handled by the queue and starts no
+"patient wrote" automation.
+
+The visit the winner leaves is itself a freed slot, and goes through the same
+process — until a slot falls into window C or nobody is left.
+
+### Writing to the schedule
+
+`ScheduleProvider` (`src/lib/slots/schedule-provider.ts`) is the one seam to
+the schedule: is the slot still free, move this visit.
+
+- **No booking system connected** — the visits live in PRM Core, and the
+  move is written at once (the new visit and the cancellation of the old one
+  in one batch, idempotent by the offer's id). With "the front desk approves
+  the move" on, it waits for a click instead.
+- **A booking system connected** — PRM Core reads it and does not write to
+  it. The slot is marked "accepted — to be moved", the patient is told the
+  front desk will confirm, and the front desk moves the visit in the booking
+  system and clicks **Visit moved** (or **Could not be moved**, which puts
+  the slot back on offer and tells the patient their visit stands).
+
+`src/lib/slots/fhir/` holds a mapping of the same operations to FHIR R4
+resources (Appointment, Slot, Schedule, Consent, AuditEvent; a transaction
+Bundle for the move) and a provider built on it. It is **not connected to
+anything and claims no conformance** with any national profile: it exists so
+that a future integration is a configuration, not a rewrite.
+
+### Window B without a voice machine
+
+The product ships **no voice bot**. `VoiceCaller` (`src/lib/slots/voice.ts`)
+is the seam where one plugs in; a caller must disclose that it is a machine
+and offer the front desk at any moment, and its script needs a lawyer's
+review before it talks to a patient. Without one, every window-B candidate
+becomes a **call task for the front desk** in the Freed slots view, with the
+outcome buttons _Agreed / Declined / No answer_. With one, patients aged 65
+or more, first-visit patients, priority services and anybody who hung up on
+the machine before still go to the front desk.
+
+### What the front desk sees and can do
+
+Every freed slot with its window and time left, who was offered it and what
+they answered, who is next in line; **stop the automation** for one slot,
+mark it **taken by hand**, **send the offer now** to a chosen candidate
+(never to somebody without the consent), and add a free slot that did not
+come from a cancellation.
+
+### The report
+
+Freed slots, filled by the queue (overall and per window), lost — split into
+_cancelled too late_, _no candidates_, _nobody accepted_ — the value
+recovered and lost, the median time to fill and the median number of days a
+visit was brought forward, offers accepted per channel, and the calls the
+front desk made; by doctor and by service. Two published Fast Pass figures
+are shown next to the clinic's own as a reference, not as a promise.
+
+A late cancellation is recorded as a fact about the slot. It is available
+as an input (`lateCancellations`) but does not change the no-show model.

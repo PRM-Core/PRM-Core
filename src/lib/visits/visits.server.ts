@@ -100,6 +100,16 @@ export interface BookingInput {
    */
   zgodyDomniemane?: boolean;
   /**
+   * The patient's answer to "tell me if an earlier slot frees up" — and to
+   * "you may also call on the day of the visit". **Undefined when the booking
+   * channel did not ask**: the visit is then left without an answer and the
+   * queue may ask by SMS. Stored on the visit, apart from the marketing
+   * consents. See `slots/engine.server.ts`.
+   */
+  earlierSlot?: { optIn: boolean; sameDay: boolean; source: "online" | "phone" };
+  /** Length of the visit in minutes, when the source sends it. */
+  durationMin?: number | null;
+  /**
    * Status z systemu rejestracji. **Ustawiany tylko wtedy, gdy kontakt nie ma
    * jeszcze żadnego** — nadpisanie cofnęłoby ręczną poprawkę recepcji
    * i zamieniło „Pacjent" z powrotem na „Lead" przy kolejnej rezerwacji.
@@ -299,6 +309,17 @@ export async function recordBooking(input: BookingInput): Promise<BookingResult>
     startsAt,
     priceGrosze,
     source: input.source || "rejestracja-www",
+    durationMin: input.durationMin ?? null,
+    ...(input.earlierSlot
+      ? {
+          earlierSlotOptIn: input.earlierSlot.optIn ? 1 : 0,
+          // The second answer means nothing without the first.
+          sameDayCallOptIn: input.earlierSlot.optIn && input.earlierSlot.sameDay ? 1 : 0,
+          optInSource: input.earlierSlot.source,
+          optInAt: input.earlierSlot.optIn ? Date.now() : null,
+          consentDialog: "done" as const,
+        }
+      : {}),
     createdAt: Date.now(),
   });
 

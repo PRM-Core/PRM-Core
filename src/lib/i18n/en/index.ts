@@ -36,6 +36,7 @@ import { agentPage } from "./agent-page";
 import { agentSignals } from "./agent-signals";
 import { agentTriage } from "./agent-triage";
 import { agentWhy } from "./agent-why";
+import { slotQueue } from "./slot-queue";
 import { automationTrial } from "./automation-trial";
 import { roleViews } from "./role-views";
 import { knowledgeGrounding } from "./knowledge-grounding";
@@ -91,6 +92,7 @@ export const EN_PARTS: Record<string, Record<string, string>> = {
   agentSignals,
   agentTriage,
   agentWhy,
+  slotQueue,
   automationTrial,
   roleViews,
   knowledgeGrounding,

@@ -18,6 +18,7 @@ import { recordInboundMessage } from "../inbox/inbox.server";
 import { addNote } from "../notes/notes.server";
 import { emitEvent } from "../engine/events.server";
 import { demoOutbox, ensureDemoOutbox } from "./outbox.server";
+import { answerQueueMessages } from "./slot-queue.server";
 import { nextPersonNumber, noShowChance, templateId, warsawAt } from "./seed.server";
 import {
   BOOKED_BY_PHONE,
@@ -84,6 +85,9 @@ export interface SimulatorStep {
   surveys: number;
   vaccinationInvites: number;
   vaccinationBookings: number;
+  /** Answers to the earlier-slot queue: to an offer, to the consent question. */
+  offerReplies: number;
+  consentReplies: number;
 }
 
 const empty = (): SimulatorStep => ({
@@ -101,6 +105,8 @@ const empty = (): SimulatorStep => ({
   surveys: 0,
   vaccinationInvites: 0,
   vaccinationBookings: 0,
+  offerReplies: 0,
+  consentReplies: 0,
 });
 
 /**
@@ -234,6 +240,12 @@ async function newBooking(
     zgoda_profilowanie: true,
     zgoda_regulamin: true,
     zgoda_marketingowa: r() > 0.3,
+    // The two earlier-slot answers — asked by the booking form, or read out
+    // on the phone. Fixed by the visit, not drawn: the draws above stay as
+    // they were.
+    zgoda_wczesniejszy_termin: hashUnit(`earlier:${who.phone}:${iso}`) < 0.6,
+    zgoda_telefon_w_dniu_wizyty: hashUnit(`same-day:${who.phone}:${iso}`) < 0.5,
+    zrodlo_zgody_termin: channel === "phone" ? "phone" : "online",
     source: channel === "phone" ? BOOKED_BY_PHONE : BOOKED_ONLINE,
   });
   return result.ok;
@@ -639,6 +651,9 @@ export async function simulateStep(
   await engage(now, out);
   await answerSurveys(now, out);
   await bookVaccinations(r, now, out);
+  const queue = await answerQueueMessages(now);
+  out.offerReplies += queue.offerReplies;
+  out.consentReplies += queue.consentReplies;
   if (r() < RATES.lead && (await newLead(r))) out.leads++;
   if (r() < RATES.booking && (await newBooking(r, now, "online"))) out.bookings++;
   if (r() < RATES.phone && (await newBooking(r, now, "phone"))) out.phoneBookings++;

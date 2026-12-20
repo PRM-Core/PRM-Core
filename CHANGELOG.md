@@ -8,6 +8,54 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.36.0] — Kolejka wcześniejszych terminów: zwolniony termin dostaje pacjent ze zgodą
+
+- **Nowa funkcja (domyślnie wyłączona, włącza administrator):** gdy wizyta
+  zostaje odwołana, system sam proponuje zwolniony termin pacjentom, którzy
+  mają już późniejszą wizytę tego samego typu i zgodzili się na wcześniejszy
+  termin — i przenosi wizytę pierwszej osoby, która odpisze TAK. Nie ma
+  osobnej listy oczekujących: zgoda jest przy wizycie.
+- **Zgoda per wizyta**, dwustopniowa: „poinformuj o wcześniejszym terminie”
+  i „można zadzwonić także w dniu wizyty”. Trzy źródła: webhook rezerwacji
+  (`zgoda_wczesniejszy_termin`, `zgoda_telefon_w_dniu_wizyty` —
+  `docs/WEBHOOK-BOOKING.md`), rejestracja na karcie pacjenta (z gotowymi
+  pytaniami do odczytania) i — opcjonalnie — pytanie SMS-em, gdy kanał
+  rezerwacji o zgodę nie pytał. Zgodę kończy wizyta, przeniesienie, odpowiedź
+  „STOP OFERTY” albo 10 ofert bez reakcji.
+- **Trzy okna** liczone od początku zwolnionego terminu: A (jutro i dalej) —
+  SMS w falach po 5 osób z czasem na odpowiedź 120/45/30 min; B (dziś, co
+  najmniej 3 h) — telefon, tylko do osób ze zgodą na dzień wizyty; C (mniej
+  niż 3 h) — nikogo nie niepokoimy, termin zapisany jako stracony. Progi,
+  wielkość fali, godziny SMS-ów i telefonów są w ustawieniach.
+- **Pierwszy wygrywa**: przyjęcie jest jedną warunkową operacją, więc dwie
+  odpowiedzi w tej samej sekundzie nie dadzą dwóch rezerwacji. Spóźniony
+  dostaje „termin został już zajęty, Twoja wizyta bez zmian”. Termin, który
+  zwolnił zwycięzca, sam wchodzi do kolejki (łańcuch).
+- **Zapis do grafiku:** bez podłączonego systemu rezerwacji wizyta przenosi
+  się sama (albo po zatwierdzeniu przez rejestrację — ustawienie). Z systemem
+  rezerwacji PRM Core do niego nie pisze: termin czeka jako „przyjęty — do
+  przeniesienia”, a rejestracja przenosi wizytę u siebie i potwierdza
+  jednym kliknięciem.
+- **Ekran „Zwolnione terminy”** (PRM_Agent): każdy zwolniony termin z oknem
+  i czasem, kto dostał ofertę i co odpowiedział, kto następny; zatrzymanie
+  automatu dla terminu, „zajęty ręcznie”, wysłanie oferty wskazanej osobie,
+  zadania telefoniczne z wynikiem rozmowy. Dotychczasowa lista podpowiedzi
+  do telefonu (2.33.0) zostaje pod spodem.
+- **Raport:** terminy zwolnione, zapełnione przez kolejkę (ogółem i per okno),
+  stracone z podziałem na przyczyny, wartość odzyskana i stracona, mediana
+  czasu do zapełnienia i przyspieszenia wizyty, skuteczność SMS-ów i telefonów,
+  per lekarz i usługa — obok dwie opublikowane liczby Fast Pass jako punkt
+  odniesienia.
+- **Czego nie ma, a jest na to miejsce:** produkt nie zawiera automatu
+  głosowego (jest styk `VoiceCaller`; bez niego okno B to zadania dla
+  rejestracji) ani połączenia z FHIR — `src/lib/slots/fhir/` to samo
+  mapowanie operacji na zasoby FHIR R4, niepodłączone i **bez deklaracji
+  zgodności** z jakimkolwiek profilem.
+- Demo: kolejka włączona, zgody na wizytach, trzy tygodnie historii do
+  raportu, a symulowani pacjenci odpowiadają na oferty.
+- Migracja `0092_slot_queue` — wyłącznie dodająca (dwie tabele, kolumny zgód
+  przy wizycie). Opis: `docs/AGENT.md`, rozdz. 17.
+
 ## [2.35.0] — Demo: agent sam odpowiada na wiadomość pacjenta
 
 - Nowa automatyzacja w demo: **„Wiadomość od pacjenta — Agent AI odpowiada

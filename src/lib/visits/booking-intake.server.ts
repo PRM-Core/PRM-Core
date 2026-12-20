@@ -157,6 +157,51 @@ const ALIASY_ZGOD = {
   marketing: ["zgodaMarketingowa", "zgoda_marketingowa", "marketingConsent", "zgodaMarketing"],
 } as const;
 
+/** Field names for the earlier-slot consent — per visit, apart from the marketing consents. */
+const ALIASY_KOLEJKI = {
+  wczesniejszy: [
+    "earlierSlotOptIn",
+    "earlier_slot_opt_in",
+    "zgoda_wczesniejszy_termin",
+    "zgodaWczesniejszyTermin",
+    "wczesniejszy_termin",
+  ],
+  wDniuWizyty: [
+    "sameDayCallOptIn",
+    "same_day_call_opt_in",
+    "zgoda_telefon_w_dniu_wizyty",
+    "zgodaTelefonWDniuWizyty",
+    "telefon_w_dniu_wizyty",
+  ],
+  zrodlo: ["optInSource", "opt_in_source", "zrodlo_zgody_termin"],
+  czas: ["durationMin", "duration", "duration_min", "czas_trwania", "czasTrwania"],
+} as const;
+
+/**
+ * The earlier-slot answers of a booking. **Undefined when the first field did
+ * not come at all** — a channel that never asked is not a refusal, and the
+ * queue may ask such a patient by SMS.
+ */
+export function zgodyKolejki(
+  d: Record<string, unknown>,
+): { optIn: boolean; sameDay: boolean; source: "online" | "phone" } | undefined {
+  const surowa = pick(d, ...ALIASY_KOLEJKI.wczesniejszy);
+  if (surowa === undefined) return undefined;
+  const optIn = bool(surowa);
+  const zrodlo = text(pick(d, ...ALIASY_KOLEJKI.zrodlo)).toLowerCase();
+  return {
+    optIn,
+    sameDay: optIn && bool(pick(d, ...ALIASY_KOLEJKI.wDniuWizyty)),
+    source: zrodlo === "phone" || zrodlo === "telefon" ? "phone" : "online",
+  };
+}
+
+/** Visit length in minutes, when it came and makes sense. */
+function czasTrwania(d: Record<string, unknown>): number | null {
+  const n = Number(pick(d, ...ALIASY_KOLEJKI.czas));
+  return Number.isFinite(n) && n >= 5 && n <= 600 ? Math.round(n) : null;
+}
+
 export interface ZgodyRezerwacji {
   /** Czy rezerwacja pochodzi z systemu rezerwacji placówki, czy z formularza na stronie. */
   zSystemuRezerwacji: boolean;
@@ -349,6 +394,12 @@ export async function processBooking(d: Record<string, unknown>): Promise<Bookin
         placowka: location || "(brak)",
         termin: visitAt || "(brak lub nieczytelny)",
         cena: price(d.price ?? d.cena) ?? "(brak)",
+        zgodaWczesniejszyTermin: (() => {
+          const z = zgodyKolejki(d);
+          if (!z) return tr("(nie przysłano — pacjent może zostać zapytany SMS-em)");
+          if (!z.optIn) return "odmowa";
+          return z.sameDay ? tr("udzielona, także telefon w dniu wizyty") : "udzielona";
+        })(),
         kluczPowtorzen: bookingId,
       },
     };
@@ -380,6 +431,8 @@ export async function processBooking(d: Record<string, unknown>): Promise<Bookin
     status,
     erejRegulamin,
     erejMarketing,
+    earlierSlot: zgodyKolejki(d),
+    durationMin: czasTrwania(d),
   });
 
   if (!result.ok) {

@@ -120,6 +120,14 @@ first minute:
   knowledge base with four entries and three unanswered questions, and
   decisions people made on the agent's recommendations in its decision log.
 
+The **earlier-slot queue** (`docs/AGENT.md`, section 17) is on in the demo:
+three in five upcoming visits carry the consent, the three slots the seed
+frees have patients to be offered to, and three weeks of freed slots — filled
+by SMS, filled by a call, lost for each reason — stand behind the report.
+Offers and confirmations land in **Sent in the demo**; a fifth of the offers
+is accepted within a quarter of an hour, so a visitor can watch a visit move
+and the slot it left go on offer in turn.
+
 After seeding, PRM_Agent's nightly pass runs at once, so the signals, the
 model, the recommendations and the brief are ready when the first visitor
 arrives.
@@ -148,6 +156,8 @@ Every `PRM_DEMO_TICK_SECONDS` one step of a clinic's day happens:
 | a patient's reply                      | the inbox (`recordInboundMessage`), often to a message just "sent"     |
 | a vaccination campaign invite          | a tag on the patient, which starts the A/B automation                  |
 | a vaccination booked                   | the booking webhook, more often after variant B than A                 |
+| an answer to an earlier-slot offer     | the inbox, as an SMS: yes, no, something vague — or, mostly, nothing   |
+| an answer to the consent question      | the inbox, as an SMS, from a patient the booking system brought in     |
 
 The simulator never writes an automation's result itself. The engine, the
 automations and PRM_Agent react the way they would in a clinic. A third of

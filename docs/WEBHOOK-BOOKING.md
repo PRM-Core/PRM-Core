@@ -58,28 +58,32 @@ gdy zmienią się dane pacjenta.
 
 ## Wszystkie pola
 
-| pole                             | zamiennie                               | uwagi                                                                     |
-| -------------------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
-| `imie`                           | `firstName`, `first_name`               |                                                                           |
-| `nazwisko`                       | `lastName`, `last_name`                 |                                                                           |
-| `telefon`                        | `phone`                                 | dowolny format, normalizujemy                                             |
-| `email`                          |                                         | wymagany, jeśli nie ma telefonu                                           |
-| `pesel`                          | `PESEL`                                 | uzupełnia puste pole, nie nadpisuje                                       |
-| `idx_osoby`                      | `idOsoby`, `patientId`, `idPacjenta`    | **zalecane**                                                              |
-| `idx_terminu`                    | `idTerminu`, `visitId`, `idWizyty`      | **zalecane**                                                              |
-| `usluga`                         | `title`, `service`                      | wymagane                                                                  |
-| `lekarz`                         | `doctor`                                |                                                                           |
-| `specjalizacja`                  | `specialization`                        | buduje segmenty — warto                                                   |
-| `placowka`                       | `location`, `lokalizacja`, `branch`     | placówka / filia — PRM_Agent liczy nieobecności także per placówka        |
-| `data_wizyty` + `godzina_wizyty` | `visitAt`, `termin`                     | data `RRRR-MM-DD`, godzina `GG:MM` (czas warszawski) albo gotowy ISO 8601 |
-| `cena`                           | `price`                                 | `"300,00 zł"` i `300` czytamy tak samo                                    |
-| `tagi`                           | `tags`, `tag`                           | tablica `["kardiologia","VIP"]` albo tekst `"kardiologia, VIP"`           |
-| `status`                         |                                         | np. `pacjent`, `lead` — ustawiany tylko przy zakładaniu kontaktu          |
-| `zgoda_email`                    | `consentEmail`, `consent_email`         | bramkuje wysyłkę e-mail                                                   |
-| `zgoda_sms`                      | `consentSms`, `consent_sms`             | bramkuje wysyłkę SMS                                                      |
-| `zgoda_profilowanie`             | `consentProfiling`, `consent_profiling` | dobieranie treści pod pacjenta                                            |
-| `zgoda_regulamin`                | `regulamin`, `akceptacjaRegulaminu`     | „Znam i akceptuję Politykę Prywatności oraz Regulamin"                    |
-| `zgoda_marketingowa`             | `marketingConsent`, `zgodaMarketing`    | **nieobowiązkowa** — realny wybór pacjenta                                |
+| pole                             | zamiennie                                 | uwagi                                                                     |
+| -------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------- |
+| `imie`                           | `firstName`, `first_name`                 |                                                                           |
+| `nazwisko`                       | `lastName`, `last_name`                   |                                                                           |
+| `telefon`                        | `phone`                                   | dowolny format, normalizujemy                                             |
+| `email`                          |                                           | wymagany, jeśli nie ma telefonu                                           |
+| `pesel`                          | `PESEL`                                   | uzupełnia puste pole, nie nadpisuje                                       |
+| `idx_osoby`                      | `idOsoby`, `patientId`, `idPacjenta`      | **zalecane**                                                              |
+| `idx_terminu`                    | `idTerminu`, `visitId`, `idWizyty`        | **zalecane**                                                              |
+| `usluga`                         | `title`, `service`                        | wymagane                                                                  |
+| `lekarz`                         | `doctor`                                  |                                                                           |
+| `specjalizacja`                  | `specialization`                          | buduje segmenty — warto                                                   |
+| `placowka`                       | `location`, `lokalizacja`, `branch`       | placówka / filia — PRM_Agent liczy nieobecności także per placówka        |
+| `data_wizyty` + `godzina_wizyty` | `visitAt`, `termin`                       | data `RRRR-MM-DD`, godzina `GG:MM` (czas warszawski) albo gotowy ISO 8601 |
+| `cena`                           | `price`                                   | `"300,00 zł"` i `300` czytamy tak samo                                    |
+| `tagi`                           | `tags`, `tag`                             | tablica `["kardiologia","VIP"]` albo tekst `"kardiologia, VIP"`           |
+| `status`                         |                                           | np. `pacjent`, `lead` — ustawiany tylko przy zakładaniu kontaktu          |
+| `zgoda_email`                    | `consentEmail`, `consent_email`           | bramkuje wysyłkę e-mail                                                   |
+| `zgoda_sms`                      | `consentSms`, `consent_sms`               | bramkuje wysyłkę SMS                                                      |
+| `zgoda_profilowanie`             | `consentProfiling`, `consent_profiling`   | dobieranie treści pod pacjenta                                            |
+| `zgoda_regulamin`                | `regulamin`, `akceptacjaRegulaminu`       | „Znam i akceptuję Politykę Prywatności oraz Regulamin"                    |
+| `zgoda_marketingowa`             | `marketingConsent`, `zgodaMarketing`      | **nieobowiązkowa** — realny wybór pacjenta                                |
+| `zgoda_wczesniejszy_termin`      | `earlierSlotOptIn`, `wczesniejszy_termin` | kolejka wcześniejszych terminów — patrz niżej                             |
+| `zgoda_telefon_w_dniu_wizyty`    | `sameDayCallOptIn`                        | liczy się tylko razem z poprzednią                                        |
+| `zrodlo_zgody_termin`            | `optInSource`                             | `online` (domyślnie) albo `phone`                                         |
+| `czas_trwania`                   | `durationMin`, `duration`                 | długość wizyty w minutach (5–600)                                         |
 
 Nieznane pola są ignorowane — możecie wysłać cały swój obiekt.
 
@@ -129,6 +133,27 @@ to osobne decyzje i od 1.61.0 nie są ze sobą sprzężone.
 **Status ustawiamy tylko przy zakładaniu kontaktu.** Przy kolejnych rezerwacjach
 zostaje ten, który jest — inaczej automat cofałby poprawkę zrobioną ręcznie
 przez recepcję.
+
+### Zgoda na wcześniejszy termin (od 2.36.0)
+
+Dwa pola dla **kolejki wcześniejszych terminów** (`docs/AGENT.md`, rozdz. 17).
+To zgody dotyczące obsługi tej jednej wizyty, nie marketingu — zapisujemy je
+przy wizycie, nie przy pacjencie.
+
+| Pole                          | Pytanie w formularzu                                                 |
+| ----------------------------- | -------------------------------------------------------------------- |
+| `zgoda_wczesniejszy_termin`   | „Poinformuj mnie, jeśli zwolni się wcześniejszy termin"              |
+| `zgoda_telefon_w_dniu_wizyty` | „Możecie zadzwonić także w dniu wizyty" (widoczne po zaznaczeniu 1.) |
+
+- **Wysyłajcie pierwsze pole zawsze, gdy formularz o nie pyta** — także
+  `false`. Brak pola znaczy „kanał nie pytał" i taki pacjent może dostać
+  pytanie SMS-em (jeśli placówka to włączyła); `false` znaczy odmowę i nikt
+  go więcej nie pyta.
+- Drugie pole bez pierwszego jest ignorowane.
+- `zrodlo_zgody_termin: "phone"` — gdy rezerwację wprowadza rejestracja po
+  rozmowie telefonicznej; domyślnie `online`.
+- `czas_trwania` pozwala nie proponować krótkiego terminu pacjentowi z dłuższą
+  wizytą. Bez niego długości nie porównujemy.
 
 ## Tryb próbny
 

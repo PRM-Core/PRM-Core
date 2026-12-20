@@ -1,11 +1,11 @@
 {
   "latest": {
-    "version": "2.35.0",
-    "date": "2026-12-18",
-    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.35.0",
+    "version": "2.36.0",
+    "date": "2026-12-20",
+    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.36.0",
     "notes": {
-      "en": "Demo: a new automation in which the AI Agent answers a patient's message from the knowledge base or hands it to the front desk or the doctor. The recipe is in docs/AGENT.md, section 16.",
-      "pl": "Demo: nowa automatyzacja, w której Agent AI odpowiada na wiadomość pacjenta z bazy wiedzy albo przekazuje ją rejestracji lub lekarzowi. Przepis w docs/AGENT.md, rozdz. 16."
+      "en": "The earlier-slot queue: when a visit is cancelled, the freed slot is offered by SMS to patients with a later visit who agreed to it, and the first to confirm gets it. Off by default; consent per visit, a Freed slots view and a report. See docs/AGENT.md, section 17.",
+      "pl": "Kolejka wcześniejszych terminów: gdy wizyta zostaje odwołana, zwolniony termin dostają SMS-em pacjenci z późniejszą wizytą, którzy się na to zgodzili — wygrywa pierwszy, który potwierdzi. Domyślnie wyłączona; zgoda per wizyta, ekran „Zwolnione terminy” i raport. Opis: docs/AGENT.md, rozdz. 17."
     }
   },
   "messages": []

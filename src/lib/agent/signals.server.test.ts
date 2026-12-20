@@ -80,6 +80,15 @@ function visit(
     priceGrosze: null,
     systemVisitId: null,
     stateEventSent: "",
+    earlierSlotOptIn: 0,
+    sameDayCallOptIn: 0,
+    optInSource: "" as const,
+    optInAt: null,
+    consentDialog: "" as const,
+    consentAskedAt: null,
+    offersWithoutResponse: 0,
+    lastOfferAt: null,
+    durationMin: null,
   };
 }
 

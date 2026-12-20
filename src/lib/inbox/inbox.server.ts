@@ -222,6 +222,34 @@ async function appendMessage(
   return { threadId: thread.id, messageId, duplicate: false };
 }
 
+async function handledByQueue(
+  input: RecordMessageInput,
+  result: RecordMessageResult,
+): Promise<boolean> {
+  try {
+    // Imported here: the queue writes to the inbox itself.
+    const { handleQueueSms } = await import("../slots/engine.server");
+    const handled = await handleQueueSms(input.contactId, input.body, input.occurredAt);
+    if (!handled) return false;
+    const db = getDb();
+    const at = input.occurredAt ?? Date.now();
+    await db
+      .update(inboxMessages)
+      .set({ readAt: at })
+      .where(and(eq(inboxMessages.id, result.messageId), isNull(inboxMessages.readAt)));
+    await db
+      .update(inboxThreads)
+      .set({ unreadCount: sql`max(0, ${inboxThreads.unreadCount} - 1)` })
+      .where(eq(inboxThreads.id, result.threadId));
+    return true;
+  } catch (err) {
+    // The queue failing must not lose the patient's message: it goes on to
+    // the inbox and the automations as if the queue were not there.
+    console.error("[slot-queue] inbound SMS", err);
+    return false;
+  }
+}
+
 /**
  * A patient wrote to us. Also puts `contact.message_received` on the engine bus,
  * which is what finally gives the "Wiadomość od pacjenta" trigger a real source.
@@ -231,6 +259,11 @@ export async function recordInboundMessage(
 ): Promise<RecordMessageResult> {
   const result = await appendMessage(input, "in");
   if (!result.duplicate) {
+    // An SMS may be an answer the earlier-slot queue is waiting for ("TAK" to
+    // an offer, "STOP OFERTY"). It is kept in the thread like any message, but
+    // once the queue has dealt with it nobody else should answer it again: no
+    // event for the automations, and nothing left to read.
+    if (input.channel === "sms" && (await handledByQueue(input, result))) return result;
     await emitEvent({
       type: "contact.message_received",
       contactId: input.contactId,
