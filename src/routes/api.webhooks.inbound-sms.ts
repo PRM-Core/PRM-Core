@@ -61,6 +61,17 @@ export const Route = createFileRoute("/api/webhooks/inbound-sms")({
         const body = (params.Body ?? "").trim();
         if (!from || !body) return twiml();
 
+        // Cases first: a doctor's reply, or a number that is not exactly one
+        // patient, is the cases' business and goes no further.
+        const { routeInbound } = await import("@/lib/cases/engine.server");
+        const routed = await routeInbound({
+          channel: "sms",
+          from,
+          body,
+          externalId: params.MessageSid || null,
+        });
+        if (routed === "handled") return twiml();
+
         const contact = await findContactByPhone(from);
         if (!contact) {
           // Deliberately NOT auto-creating a contact: a phone number with no

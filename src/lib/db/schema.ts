@@ -2488,3 +2488,170 @@ export type SegmentRow = typeof segments.$inferSelect;
 export type IntegrationCredentialRow = typeof integrationCredentials.$inferSelect;
 export type SlotReleaseRow = typeof slotReleases.$inferSelect;
 export type SlotOfferRow = typeof slotOffers.$inferSelect;
+
+// ── Cases: the patient's message as a piece of work (since 2.37.0) ──────────
+
+export type CaseCategory =
+  "organizational" | "from_recommendations" | "medical" | "alarm" | "unknown_sender";
+export type CaseStatus =
+  "new" | "agent_answered" | "pending_approval" | "doctor_offered" | "doctor_accepted" | "closed";
+/**
+ * What the case waits for from outside, besides a person in the panel:
+ * the patient to say who the message is about, or who they are; the doctor
+ * to answer 1/2/3, to answer the question, or to confirm a flagged answer.
+ */
+export type CaseAwaiting =
+  | ""
+  | "patient_choice"
+  | "patient_identity"
+  | "doctor_decision"
+  | "doctor_answer"
+  | "doctor_confirm";
+
+/**
+ * One patient's matter — a question, a request, an alarm — with everything
+ * said about it by the patient, the agent, the front desk and the doctor.
+ * `contactId` is null while the sender is unknown or the number belongs to
+ * several patients; `fromAddress` is kept only then, to answer them.
+ */
+export const cases = sqliteTable(
+  "cases",
+  {
+    id: text("id").primaryKey(),
+    number: integer("number").notNull().unique(),
+    title: text("title").notNull(),
+    contactId: text("contact_id"),
+    visitId: text("visit_id"),
+    category: text("category").notNull().$type<CaseCategory>(),
+    /** Organizational topic as the agent read it: hours, address, preparation… */
+    topic: text("topic").notNull().default(""),
+    status: text("status").notNull().default("new").$type<CaseStatus>(),
+    awaiting: text("awaiting").notNull().default("").$type<CaseAwaiting>(),
+    assigneeType: text("assignee_type")
+      .notNull()
+      .default("agent")
+      .$type<"agent" | "staff" | "doctor">(),
+    /** A user id for staff, a `doctor_contacts` id for a doctor, empty for the agent or "anyone at the desk". */
+    assigneeId: text("assignee_id").notNull().default(""),
+    /** The doctor as visits name them — the case keeps it after the doctor declines. */
+    doctorName: text("doctor_name").notNull().default(""),
+    routingConfidence: real("routing_confidence"),
+    routingBasis: text("routing_basis").notNull().default(""),
+    /** Doctors who answered "2 — not my patient" — never offered this case again. */
+    declinedBy: text("declined_by", { mode: "json" }).notNull().$type<string[]>().default([]),
+    dueAt: integer("due_at"),
+    /** 0 — nothing yet; 1 — reminded (doctor) or handed to the next person (desk). */
+    escalationStage: integer("escalation_stage").notNull().default(0),
+    /** Set by "take over the conversation": the agent writes nothing more here. */
+    agentOff: integer("agent_off").notNull().default(0),
+    channel: text("channel").notNull().default("sms").$type<"sms" | "email">(),
+    fromAddress: text("from_address").notNull().default(""),
+    /** Contacts the sender's number belongs to, while the patient has not said which one. */
+    candidates: text("candidates", { mode: "json" }).notNull().$type<string[]>().default([]),
+    /** For e-mail to the doctor: `sprawa+<token>@…` pairs the reply with the case. */
+    replyToken: text("reply_token").notNull().unique(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    lastMessageAt: integer("last_message_at").notNull(),
+    closedAt: integer("closed_at"),
+  },
+  (t) => [
+    index("idx_cases_contact").on(t.contactId, t.lastMessageAt),
+    index("idx_cases_status").on(t.status, t.dueAt),
+  ],
+);
+
+/**
+ * A message of a case. `party` is the other side (who it went to or came
+ * from); `authorType` is who wrote the words — a doctor's "OK" on the agent's
+ * draft is sent with `authorType: "doctor"` and `note` saying so.
+ */
+export const caseMessages = sqliteTable(
+  "case_messages",
+  {
+    id: text("id").primaryKey(),
+    caseId: text("case_id").notNull(),
+    direction: text("direction").notNull().$type<"inbound" | "outbound" | "internal">(),
+    party: text("party").notNull().$type<"patient" | "doctor" | "staff" | "agent">(),
+    authorType: text("author_type").notNull().$type<"patient" | "agent" | "staff" | "doctor">(),
+    authorId: text("author_id").notNull().default(""),
+    authorName: text("author_name").notNull().default(""),
+    channel: text("channel").notNull().$type<"sms" | "email" | "voice_transcript" | "panel">(),
+    body: text("body").notNull(),
+    status: text("status")
+      .notNull()
+      .$type<"draft" | "approved" | "sent" | "delivered" | "failed">(),
+    approvedBy: text("approved_by"),
+    approvedByName: text("approved_by_name").notNull().default(""),
+    /** A draft corrected by a person points at the draft it replaced. */
+    editedFrom: text("edited_from"),
+    /** A draft that was replaced, withdrawn or sent in another form. */
+    replacedAt: integer("replaced_at"),
+    providerMessageId: text("provider_message_id"),
+    /** The same message in the patient's inbox thread, when it went to or came from the patient. */
+    inboxMessageId: text("inbox_message_id"),
+    note: text("note").notNull().default(""),
+    createdAt: integer("created_at").notNull(),
+    sentAt: integer("sent_at"),
+  },
+  (t) => [index("idx_case_messages_case").on(t.caseId, t.createdAt)],
+);
+
+/** How a doctor is reached for patients' questions. Keyed by the name visits carry. */
+export const doctorContacts = sqliteTable("doctor_contacts", {
+  id: text("id").primaryKey(),
+  doctorName: text("doctor_name").notNull().unique(),
+  /** The booking system's doctor, when the clinic has one. */
+  doctorId: text("doctor_id"),
+  phone: text("phone").notNull().default(""),
+  email: text("email").notNull().default(""),
+  preferredChannel: text("preferred_channel").notNull().default("sms").$type<"sms" | "email">(),
+  smsEnabled: integer("sms_enabled").notNull().default(1),
+  active: integer("active").notNull().default(1),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+/**
+ * Which case a doctor's reply belongs to. One clinic number for now (variant
+ * B): the binding says which cases are open with the doctor; a pool of relay
+ * numbers (variant A) would give each binding its own `relayNumber`.
+ */
+export const relayBindings = sqliteTable(
+  "relay_bindings",
+  {
+    id: text("id").primaryKey(),
+    doctorContactId: text("doctor_contact_id").notNull(),
+    relayNumber: text("relay_number").notNull().default(""),
+    replyToken: text("reply_token").notNull().default(""),
+    caseId: text("case_id").notNull(),
+    active: integer("active").notNull().default(1),
+    createdAt: integer("created_at").notNull(),
+    closedAt: integer("closed_at"),
+  },
+  (t) => [index("idx_relay_doctor").on(t.doctorContactId, t.active)],
+);
+
+/**
+ * A doctor's recommendation after a visit, as the agent may quote it word for
+ * word. Entered by hand: PRM Core does not read clinical records.
+ */
+export const patientRecommendations = sqliteTable(
+  "patient_recommendations",
+  {
+    id: text("id").primaryKey(),
+    contactId: text("contact_id").notNull(),
+    visitId: text("visit_id"),
+    doctor: text("doctor").notNull().default(""),
+    body: text("body").notNull(),
+    createdBy: text("created_by").notNull().default(""),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [index("idx_recommendations_contact").on(t.contactId, t.createdAt)],
+);
+
+export type CaseRow = typeof cases.$inferSelect;
+export type CaseMessageRow = typeof caseMessages.$inferSelect;
+export type DoctorContactRow = typeof doctorContacts.$inferSelect;
+export type RelayBindingRow = typeof relayBindings.$inferSelect;
+export type PatientRecommendationRow = typeof patientRecommendations.$inferSelect;

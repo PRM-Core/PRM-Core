@@ -1,11 +1,11 @@
 {
   "latest": {
-    "version": "2.36.0",
+    "version": "2.37.0",
     "date": "2026-12-20",
-    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.36.0",
+    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.37.0",
     "notes": {
-      "en": "The earlier-slot queue: when a visit is cancelled, the freed slot is offered by SMS to patients with a later visit who agreed to it, and the first to confirm gets it. Off by default; consent per visit, a Freed slots view and a report. See docs/AGENT.md, section 17.",
-      "pl": "Kolejka wcześniejszych terminów: gdy wizyta zostaje odwołana, zwolniony termin dostają SMS-em pacjenci z późniejszą wizytą, którzy się na to zgodzili — wygrywa pierwszy, który potwierdzi. Domyślnie wyłączona; zgoda per wizyta, ekran „Zwolnione terminy” i raport. Opis: docs/AGENT.md, rozdz. 17."
+      "en": "Cases: every patient SMS or e-mail becomes a numbered case with an owner. The agent answers simple organisational questions from the knowledge base, drafts the rest for the front desk, and passes medical questions to the doctor by SMS (reply 1/2/3, then OK or their own words) — patient and doctor never see each other's contact details. Off by default. See docs/AGENT.md, section 18.",
+      "pl": "Sprawy: każdy SMS i e-mail pacjenta to sprawa z numerem i osobą odpowiedzialną. Agent sam odpowiada na proste pytania organizacyjne z bazy wiedzy, resztę przygotowuje jako szkic dla rejestracji, a pytania medyczne przekazuje lekarzowi SMS-em (odpowiedź 1/2/3, potem OK albo własne słowa) — pacjent i lekarz nie widzą swoich danych kontaktowych. Domyślnie wyłączone. Opis: docs/AGENT.md, rozdz. 18."
     }
   },
   "messages": []

@@ -11,6 +11,9 @@ import { getDb } from "../db/client.server";
 import {
   automations,
   campaigns,
+  caseMessages,
+  cases,
+  patientRecommendations,
   contactFieldDefs,
   contactVisits,
   contacts,
@@ -67,6 +70,15 @@ const texts: [string, unknown][] = [
   ],
   ["doctors", await db.select({ name: doctors.name, spec: doctors.specialization }).from(doctors)],
   ["contacts.tags", await db.select({ tags: contacts.tags }).from(contacts)],
+  ["cases", await db.select({ title: cases.title }).from(cases)],
+  [
+    "case_messages",
+    await db.select({ body: caseMessages.body, note: caseMessages.note }).from(caseMessages),
+  ],
+  [
+    "patient_recommendations",
+    await db.select({ body: patientRecommendations.body }).from(patientRecommendations),
+  ],
   [
     "inbox_messages",
     await db

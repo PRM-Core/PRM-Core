@@ -251,6 +251,48 @@ async function handledByQueue(
 }
 
 /**
+ * With cases on, a patient's SMS or e-mail becomes (part of) a case and the
+ * agent of the cases takes its turn. The "patient wrote" automations do not
+ * start then — they would answer a second time. A message the agent dealt
+ * with fully is marked read; one a person must look at stays unread.
+ */
+async function handledByCases(
+  input: RecordMessageInput,
+  result: RecordMessageResult,
+): Promise<boolean> {
+  if (input.channel !== "sms" && input.channel !== "email") return false;
+  try {
+    const { handlePatientMessage } = await import("../cases/engine.server");
+    const out = await handlePatientMessage({
+      contactId: input.contactId,
+      body: input.body,
+      channel: input.channel,
+      inboxMessageId: result.messageId,
+      at: input.occurredAt,
+    });
+    if (!out.handled) return false;
+    if (!out.needsPerson) {
+      const db = getDb();
+      const at = input.occurredAt ?? Date.now();
+      await db
+        .update(inboxMessages)
+        .set({ readAt: at })
+        .where(and(eq(inboxMessages.id, result.messageId), isNull(inboxMessages.readAt)));
+      await db
+        .update(inboxThreads)
+        .set({ unreadCount: sql`max(0, ${inboxThreads.unreadCount} - 1)` })
+        .where(eq(inboxThreads.id, result.threadId));
+    }
+    return true;
+  } catch (err) {
+    // A failing case engine must not lose the message: the inbox and the
+    // automations get it as if cases were off.
+    console.error("[cases] inbound message", err);
+    return false;
+  }
+}
+
+/**
  * A patient wrote to us. Also puts `contact.message_received` on the engine bus,
  * which is what finally gives the "Wiadomość od pacjenta" trigger a real source.
  */
@@ -264,6 +306,7 @@ export async function recordInboundMessage(
     // once the queue has dealt with it nobody else should answer it again: no
     // event for the automations, and nothing left to read.
     if (input.channel === "sms" && (await handledByQueue(input, result))) return result;
+    if (await handledByCases(input, result)) return result;
     await emitEvent({
       type: "contact.message_received",
       contactId: input.contactId,
@@ -276,6 +319,16 @@ export async function recordInboundMessage(
     });
   }
   return result;
+}
+
+/**
+ * A patient's message recorded after the fact — by a case that learned who
+ * wrote it. No event and no hooks: the case is already dealing with it.
+ */
+export async function recordInboundQuietly(
+  input: RecordMessageInput,
+): Promise<RecordMessageResult> {
+  return appendMessage(input, "in");
 }
 
 /**

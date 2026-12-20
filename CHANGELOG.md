@@ -8,6 +8,62 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.37.0] — Sprawy: każda wiadomość pacjenta ma właściciela, a pytanie medyczne trafia do lekarza
+
+- **Nowa funkcja (domyślnie wyłączona, włącza administrator):** każdy SMS
+  i e-mail pacjenta to **sprawa** z numerem (#1001…), kategorią, stanem
+  i osobą odpowiedzialną — agent, rejestracja albo konkretny lekarz.
+  Krótkie „dziękuję” albo dopowiedzenie łączy się z otwartą sprawą, nowy
+  temat zakłada drugą.
+- **Agent jest deterministyczny i nie udziela porad.** Kategorie: alarm
+  (od razu SMS z 112 i sprawa na górze listy rejestracji), z zaleceń
+  lekarza (cytat zaleceń wpisanych na karcie pacjenta — szkic do
+  zatwierdzenia), medyczna (do lekarza), organizacyjna (sam odpowiada
+  z bazy wiedzy na tematy wybrane w ustawieniach; resztę szkicuje dla
+  rejestracji). Brak odpowiedzi w bazie wiedzy zapisuje lukę.
+- **Lekarz SMS-em albo e-mailem, bez ujawniania kontaktów:** najpierw
+  nagłówek (numer sprawy, tytuł, imię i inicjał pacjenta, data wizyty),
+  lekarz odpisuje 1 = odpisuję, 2 = nie mój pacjent, 3 = do rejestracji;
+  po „1” dostaje pytanie ze szkicem i odpowiada „OK” albo własnymi słowami.
+  Wybór lekarza z pewnością (wskazany w treści, ostatnia, najbliższa,
+  poprzednia wizyta); przy kilku otwartych sprawach lekarz zaczyna od
+  numeru („1004 OK”). Przypomnienie po terminie, potem sprawa wraca do
+  rejestracji, a pacjent dostaje „sprawa w toku, odpowiemy do …”.
+- **Kontrole przed każdą wysyłką, w kodzie:** do pacjenta nie wyjdzie numer
+  ani adres żadnego lekarza, do lekarza — numer ani adres pacjenta (także
+  wpisany przez pacjenta w treść). Odpowiedź lekarza, która wymienia lek
+  spoza sprawy albo imię innego pacjenta, czeka na „TAK” lekarza.
+  Domyślnie odpowiedź medyczna nie idzie SMS-em: pacjent dostaje
+  informację, a rejestracja przekazuje ją bezpiecznym kanałem.
+- **Nieznany numer** dostaje prośbę o imię, nazwisko i datę urodzenia (bez
+  treści medycznych), a rejestracja przypisuje sprawę do pacjenta. Numer
+  wspólny dla kilku pacjentów — pytanie „kogo dotyczy wiadomość?”.
+- **Ekran „Sprawy”** z licznikiem w menu: lista odświeżana co 10 s z
+  filtrami, dźwięk przy nowej sprawie do rejestracji, wątek z autorami
+  wiadomości, zatwierdź / popraw / przekaż lekarzowi / przejmij rozmowę /
+  zamknij, ustawienia i kontakty lekarzy. Na karcie pacjenta (Wiadomości):
+  jego sprawy i edytor zaleceń lekarza.
+- **Dziennik audytu:** nowa sprawa, zmiana stanu, zatwierdzenie i poprawka
+  szkicu (kto), przekazanie, przejęcie, wysyłka, ujawnienie danych
+  lekarzowi, zatrzymanie wiadomości z kontaktami, eskalacja, przypisanie,
+  zamknięcie.
+- **Webhooki SMS i e-mail** najpierw pytają sprawy: odpowiedź lekarza
+  (po numerze albo adresie `sprawa+<token>@` w odpowiedzi na e-mail),
+  wspólny numer i nieznany nadawca są obsługiwane tam. Przy wyłączonych
+  sprawach webhooki działają jak dotąd.
+- **Demo:** sprawy włączone, lekarze pod syntetycznymi numerami, zalecenia
+  na kartach, kilka dni historii i symulowani lekarze, którzy odpisują.
+  Automatyzacja „Wiadomość od pacjenta — Agent AI odpowiada albo
+  przekazuje” (2.35.0) jest w demo wstrzymana — przy włączonych sprawach
+  i tak by nie startowała.
+- **Migracja `0093_cases`** — wyłącznie dodająca: tabele `cases`,
+  `case_messages`, `doctor_contacts`, `relay_bindings`,
+  `patient_recommendations`.
+- Nie zbudowano: raportów doręczeń, godzin pracy lekarzy w terminach
+  (liczone w minutach bezwzględnych), osobnego numeru przekaźnika na
+  sprawę i wysyłki zaszyfrowanych e-maili.
+- Opis: `docs/AGENT.md`, rozdz. 18; demo: `docs/DEMO.md`.
+
 ## [2.36.0] — Kolejka wcześniejszych terminów: zwolniony termin dostaje pacjent ze zgodą
 
 - **Nowa funkcja (domyślnie wyłączona, włącza administrator):** gdy wizyta

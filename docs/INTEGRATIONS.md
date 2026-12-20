@@ -233,6 +233,11 @@ delivery receipts): add a route file `src/routes/api.webhooks.<service>.ts`
 (see `api.webhooks.inbound-sms.ts` for a signed callback and
 `api.webhooks.leads.ts` for a shared-secret one).
 
+The inbound SMS and e-mail webhooks first ask the cases engine
+(`routeInbound`, `docs/AGENT.md` §18): with cases on, a doctor's reply, a
+number shared by several patients and an unknown sender are handled there,
+and only a known patient's message continues into the inbox.
+
 - **Authenticate every request** — the provider's signature if it has one
   (compare in constant time), otherwise a secret in a header or in an
   unguessable URL segment. An unauthenticated endpoint that creates contacts is

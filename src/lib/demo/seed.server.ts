@@ -1110,6 +1110,9 @@ export async function resetDemo(
   // The earlier-slot queue: on, with consents on upcoming visits and a history.
   const { seedSlotQueue } = await import("./slot-queue.server");
   await seedSlotQueue(now);
+  // Cases: on, doctors reachable at synthetic numbers, a few days of history.
+  const { seedCases } = await import("./cases.server");
+  await seedCases(now);
 
   const { runAgentNightly } = await import("../agent/signals.server");
   await runAgentNightly(now);

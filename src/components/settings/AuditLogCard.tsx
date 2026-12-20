@@ -28,6 +28,18 @@ const ACTIONS: Record<string, string> = localized(() => ({
   "webhook.incoming_secret_rotated": t("wymiana sekretu webhooka"),
   "webhook.destination_saved": t("zapis odbiorcy webhooka"),
   "webhook.destination_deleted": t("usunięcie odbiorcy webhooka"),
+  "case.created": t("nowa sprawa"),
+  "case.status": t("zmiana stanu sprawy"),
+  "case.approved": t("zatwierdzenie szkicu w sprawie"),
+  "case.edited": t("poprawienie szkicu w sprawie"),
+  "case.forwarded": t("przekazanie sprawy lekarzowi"),
+  "case.taken_over": t("przejęcie rozmowy w sprawie"),
+  "case.sent": t("wysyłka w sprawie"),
+  "case.disclosed": t("ujawnienie danych pacjenta lekarzowi"),
+  "case.blocked": t("zatrzymanie wiadomości z danymi kontaktowymi"),
+  "case.escalated": t("eskalacja sprawy"),
+  "case.assigned": t("przypisanie sprawy do pacjenta"),
+  "case.closed": t("zamknięcie sprawy"),
 }));
 
 export function AuditLogCard() {

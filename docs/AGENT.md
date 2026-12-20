@@ -723,6 +723,8 @@ installation's whole budget.
 The public demo ships such an automation — "A patient's message — the AI
 Agent answers or hands it on" — with paths to the front desk, "answered"
 and the doctor, limited to 40 model runs a day.
+Since 2.37.0 it ships paused: the demo runs with cases on (section 18),
+which take every patient's SMS and e-mail.
 
 ## 17. The earlier-slot queue: a freed slot is offered by SMS (since 2.36.0)
 
@@ -843,3 +845,110 @@ are shown next to the clinic's own as a reference, not as a promise.
 
 A late cancellation is recorded as a fact about the slot. It is available
 as an input (`lateCancellations`) but does not change the no-show model.
+
+## 18. Cases: every patient message has an owner (since 2.37.0)
+
+Section 16 answers a message with an automation and a model. Cases are the
+other way, built in and **deterministic**: every SMS or e-mail from a
+patient becomes a **case** with a number (`#1001`, …), a category, a status
+and somebody responsible — the agent, the front desk or a named doctor —
+and the doctor is reached by SMS or e-mail **without the patient and the
+doctor ever seeing each other's number or address**.
+
+Cases are **off until an administrator turns them on** (Cases → Case
+settings). While they are on, a patient's SMS or e-mail starts no "patient
+wrote" automation — the case answers it, and two answers would be one too
+many. The demo's automation of section 16 is therefore paused there.
+
+### What happens to a message
+
+`recordInboundMessage` (the inbox) hands every SMS and e-mail from a known
+patient to `handlePatientMessage` (`src/lib/cases/engine.server.ts`). A
+short follow-up ("thank you", "ok") or more about the same matter within
+`followUpMinutes` joins the open case; a second topic starts a second case.
+The classifier (`src/lib/cases/classify.ts`) works on word stems, in Polish
+and English, in this order:
+
+| Category                 | Example                                   | What the agent does                                                                                                                                              |
+| ------------------------ | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **alarm**                | "chest pain, my arm is going numb"        | at once an SMS with 112, the case to the desk at the top of the list; no doctor's handshake                                                                      |
+| **from recommendations** | "how long should I keep the dressing on?" | a quote of the doctor's recommendations from the patient's card, as a draft for the desk to approve — only when the card has recommendations                     |
+| **medical**              | "is the swelling normal?"                 | to a doctor (below)                                                                                                                                              |
+| **organisational**       | opening hours, address, parking, payments | a short answer itself — "Automated message: …" — if the topic is on the list in the settings and the knowledge base has an entry; otherwise a draft for the desk |
+
+A visit confirmation is answered from the patient's next visit. A question
+the knowledge base cannot answer is recorded as a gap (PRM_Agent → Knowledge).
+The agent gives no medical advice of its own: a doctor's draft is built
+from recommendations a person entered on the card (patient card → Messages
+→ Cases and recommendations), never invented.
+
+### The doctor: header, 1/2/3, question, OK
+
+The doctor is chosen as in section 15 (named in the message, the recent
+visit, the next one, the last one), with a confidence (0.95 / 0.85 / 0.75 /
+0.55). Below `minRoutingConfidence`, or for a doctor without a contact in
+the settings, the case goes to the desk instead.
+
+1. **Header** — only the case number, its title, the patient's first name
+   and surname initial, and (a setting) the visit's date:
+   `Case #1003: Swelling after stitches. Anna K., visit 12/12. Reply: 1 = I'll answer, 2 = not my patient, 3 = to the front desk.`
+   This disclosure is in the audit trail (`case.disclosed`).
+2. **1** — the question follows, with the agent's draft if there is one.
+   **2** — the refusal is kept; the case goes to the next candidate or to
+   the desk. **3** — to the desk.
+3. **OK** sends the draft; any other text is the doctor's own answer. The
+   patient gets "Doctor's answer (Dr …): …".
+
+Above `skipHandshakeAboveConfidence` (a setting, off by default) header and
+question go in one message; "2" still works. A doctor with several open
+cases is asked to start the reply with the case's number ("1004 OK").
+After `doctorMinutes` the doctor gets one reminder; after another hour the
+case goes to the desk and the patient hears "your case is in progress —
+we will answer by …". The desk has `staffMinutes`; then the next person is
+told and the patient gets the time of the answer.
+
+**Medical answers not by SMS** (`medicalViaEncryptedEmail`, on by default):
+the patient gets only "the doctor has answered, the front desk will send it
+through a secure channel", and the desk gets a task. The product sends no
+encrypted e-mail itself; turn this off only with test data, as the demo does.
+
+### Privacy, checked in code before every send
+
+- To a **patient**: no phone number or address of any doctor in the
+  settings (the last nine digits are compared, so spaces and `+48` do not
+  hide one). A stopped answer goes to the desk.
+- To a **doctor**: no phone number or address of the patient. The patient's
+  own words are quoted, so "call me at 512 345 678" stops the question.
+- A doctor's answer that names a medicine not in the case (after "take",
+  or before a dose; after "use/apply" only a capitalised brand) or another
+  patient's first name is held: the doctor must confirm with YES.
+- Every send, every disclosure, every block and every action of the desk
+  (approve, correct, forward, take over, close, assign) is in the audit trail.
+
+### Who wrote it — and the inbound webhooks
+
+Each message in a case carries its author (`patient`, `agent`, `staff`,
+`doctor`) and, for a corrected draft, the original and who corrected it.
+The patient sees a label: "Automated message:", "Front desk:", "Doctor's
+answer (…)". The inbound SMS and e-mail webhooks ask `routeInbound` first:
+a doctor's reply (by number, or by the `sprawa+<token>@` reply-to address
+of an e-mail), a number shared by several patients ("who is it about? 1 —
+Joanna, 2 — Kacper") and a sender nobody knows (asked for name, surname and
+date of birth, nothing medical, a task for the desk to assign) are handled
+there. With cases off the webhooks behave as before.
+
+### The screens
+
+**Cases** in the menu, with the number of cases waiting for the desk: a
+list refreshed every 10 seconds (filters: status, who, category, agent
+only), a short sound when a new case waits, and the case itself — the
+thread with authors, the draft to approve or correct, forward to a doctor,
+take over (the agent stops writing in this case), close, assign an unknown
+sender. The administrator's settings and the doctors' contacts are on the
+same screen. On the patient's card, Messages shows the patient's cases and
+the recommendations editor.
+
+Not built: delivery reports (`providerMessageId` stays empty), working
+hours for the doctors' deadlines (absolute minutes), a dedicated relay
+number per case (the sender number is one setting; `relay_bindings` already
+pairs a doctor, a number and a case).

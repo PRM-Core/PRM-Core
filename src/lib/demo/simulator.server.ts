@@ -19,6 +19,7 @@ import { addNote } from "../notes/notes.server";
 import { emitEvent } from "../engine/events.server";
 import { demoOutbox, ensureDemoOutbox } from "./outbox.server";
 import { answerQueueMessages } from "./slot-queue.server";
+import { answerDoctorCases, askDoctorSometimes } from "./cases.server";
 import { nextPersonNumber, noShowChance, templateId, warsawAt } from "./seed.server";
 import {
   BOOKED_BY_PHONE,
@@ -88,6 +89,8 @@ export interface SimulatorStep {
   /** Answers to the earlier-slot queue: to an offer, to the consent question. */
   offerReplies: number;
   consentReplies: number;
+  /** Doctors' answers in cases (1/2/3, OK, their own words). */
+  doctorReplies: number;
 }
 
 const empty = (): SimulatorStep => ({
@@ -107,6 +110,7 @@ const empty = (): SimulatorStep => ({
   vaccinationBookings: 0,
   offerReplies: 0,
   consentReplies: 0,
+  doctorReplies: 0,
 });
 
 /**
@@ -654,6 +658,8 @@ export async function simulateStep(
   const queue = await answerQueueMessages(now);
   out.offerReplies += queue.offerReplies;
   out.consentReplies += queue.consentReplies;
+  if (await askDoctorSometimes(now)) out.replies++;
+  out.doctorReplies += await answerDoctorCases(now);
   if (r() < RATES.lead && (await newLead(r))) out.leads++;
   if (r() < RATES.booking && (await newBooking(r, now, "online"))) out.bookings++;
   if (r() < RATES.phone && (await newBooking(r, now, "phone"))) out.phoneBookings++;

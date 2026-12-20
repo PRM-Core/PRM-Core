@@ -66,6 +66,18 @@ export const Route = createFileRoute("/api/webhooks/inbound-email/$secret")({
         const body = stripQuotedReply(text || htmlToText(html));
         if (!body) return new Response("OK", { status: 200 });
 
+        // Cases first: a doctor's reply, or a sender who is not exactly one
+        // patient, is the cases' business and goes no further.
+        const { routeInbound } = await import("@/lib/cases/engine.server");
+        const routed = await routeInbound({
+          channel: "email",
+          from,
+          to: field(form, "to"),
+          body,
+          externalId: messageId(field(form, "headers")),
+        });
+        if (routed === "handled") return new Response("OK", { status: 200 });
+
         const contact = await findContactByEmail(from);
         if (!contact) {
           // Same reasoning as inbound SMS: an unrecognised sender is not a

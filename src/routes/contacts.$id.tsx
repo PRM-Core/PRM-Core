@@ -50,6 +50,7 @@ import {
 import type { ComponentType } from "react";
 import { AgentWhyCard } from "@/components/contact/AgentWhyCard";
 import { EarlierSlotConsent } from "@/components/contact/EarlierSlotConsent";
+import { PatientCases } from "@/components/contact/PatientCases";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1407,7 +1408,8 @@ function ContactDetail() {
         </TabsContent>
 
         {/* MESSAGES */}
-        <TabsContent value="messages" className="mt-6">
+        <TabsContent value="messages" className="mt-6 space-y-6">
+          <PatientCases contactId={contact.id} />
           <Card className="border-border/60 shadow-sm">
             <CardHeader>
               <CardTitle className="text-base">{tr("Wiadomości")}</CardTitle>

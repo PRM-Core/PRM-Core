@@ -14,6 +14,7 @@ import { Route as AgentRouteImport } from './routes/agent'
 import { Route as AutomationRouteImport } from './routes/automation'
 import { Route as CampaignsRouteImport } from './routes/campaigns'
 import { Route as CareRouteImport } from './routes/care'
+import { Route as CasesRouteImport } from './routes/cases'
 import { Route as CollectRouteImport } from './routes/collect'
 import { Route as ConsentRouteImport } from './routes/consent'
 import { Route as CopilotRouteImport } from './routes/copilot'
@@ -89,6 +90,11 @@ const CampaignsRoute = CampaignsRouteImport.update({
 const CareRoute = CareRouteImport.update({
   id: '/care',
   path: '/care',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CasesRoute = CasesRouteImport.update({
+  id: '/cases',
+  path: '/cases',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CollectRoute = CollectRouteImport.update({
@@ -358,6 +364,7 @@ export interface FileRoutesByFullPath {
   '/automation': typeof AutomationRoute
   '/campaigns': typeof CampaignsRoute
   '/care': typeof CareRoute
+  '/cases': typeof CasesRoute
   '/collect': typeof CollectRoute
   '/consent': typeof ConsentRoute
   '/copilot': typeof CopilotRoute
@@ -416,6 +423,7 @@ export interface FileRoutesByTo {
   '/automation': typeof AutomationRoute
   '/campaigns': typeof CampaignsRoute
   '/care': typeof CareRoute
+  '/cases': typeof CasesRoute
   '/collect': typeof CollectRoute
   '/consent': typeof ConsentRoute
   '/copilot': typeof CopilotRoute
@@ -475,6 +483,7 @@ export interface FileRoutesById {
   '/automation': typeof AutomationRoute
   '/campaigns': typeof CampaignsRoute
   '/care': typeof CareRoute
+  '/cases': typeof CasesRoute
   '/collect': typeof CollectRoute
   '/consent': typeof ConsentRoute
   '/copilot': typeof CopilotRoute
@@ -535,6 +544,7 @@ export interface FileRouteTypes {
     | '/automation'
     | '/campaigns'
     | '/care'
+    | '/cases'
     | '/collect'
     | '/consent'
     | '/copilot'
@@ -593,6 +603,7 @@ export interface FileRouteTypes {
     | '/automation'
     | '/campaigns'
     | '/care'
+    | '/cases'
     | '/collect'
     | '/consent'
     | '/copilot'
@@ -651,6 +662,7 @@ export interface FileRouteTypes {
     | '/automation'
     | '/campaigns'
     | '/care'
+    | '/cases'
     | '/collect'
     | '/consent'
     | '/copilot'
@@ -710,6 +722,7 @@ export interface RootRouteChildren {
   AutomationRoute: typeof AutomationRoute
   CampaignsRoute: typeof CampaignsRoute
   CareRoute: typeof CareRoute
+  CasesRoute: typeof CasesRoute
   CollectRoute: typeof CollectRoute
   ConsentRoute: typeof ConsentRoute
   CopilotRoute: typeof CopilotRoute
@@ -798,6 +811,13 @@ declare module '@tanstack/react-router' {
       path: '/care'
       fullPath: '/care'
       preLoaderRoute: typeof CareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cases': {
+      id: '/cases'
+      path: '/cases'
+      fullPath: '/cases'
+      preLoaderRoute: typeof CasesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/collect': {
@@ -1166,6 +1186,7 @@ const rootRouteChildren: RootRouteChildren = {
   AutomationRoute: AutomationRoute,
   CampaignsRoute: CampaignsRoute,
   CareRoute: CareRoute,
+  CasesRoute: CasesRoute,
   CollectRoute: CollectRoute,
   ConsentRoute: ConsentRoute,
   CopilotRoute: CopilotRoute,

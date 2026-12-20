@@ -727,7 +727,10 @@ export function demoAutomations(): DemoAutomation[] {
         "Wiadomość od pacjenta — Agent AI odpowiada albo przekazuje",
         "A patient's message — the AI Agent answers or hands it on",
       ),
-      active: true,
+      // Paused: with cases on, a patient's SMS or e-mail is a case and this
+      // trigger does not fire. It is the way to answer with the model when
+      // a clinic keeps cases off.
+      active: false,
       flow: {
         nodes: [t0, ai, desk, done, doctor],
         edges: [

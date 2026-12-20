@@ -158,6 +158,20 @@ Every `PRM_DEMO_TICK_SECONDS` one step of a clinic's day happens:
 | a vaccination booked                   | the booking webhook, more often after variant B than A                 |
 | an answer to an earlier-slot offer     | the inbox, as an SMS: yes, no, something vague — or, mostly, nothing   |
 | an answer to the consent question      | the inbox, as an SMS, from a patient the booking system brought in     |
+| a patient's question for a doctor      | the inbox, as an SMS, from a patient seen in the last two weeks        |
+| a doctor's answer in a case            | `routeInbound`, as the doctor's SMS: 1/2/3, then OK or their own words |
+
+**Cases** (`src/lib/demo/cases.server.ts`) are on in the demo, with the
+nine doctors reachable at synthetic numbers (`+48000990001`…) and
+addresses, recommendations on the cards of recently seen patients, and a
+few days of cases the engine itself wrote: an answer from the knowledge
+base, a quote from the recommendations, a doctor's answer, a draft the
+desk corrected, an alarm. Waiting for the visitor: a draft, a question just
+sent to a doctor, and a number nobody knows. Medical answers go by SMS
+(synthetic data only), and the doctors' deadline is an hour, so a reminder
+can happen during a visit. A doctor answers a few minutes after each
+message — mostly 1, sometimes 2 or 3, sometimes nothing — by a fate fixed
+by the case.
 
 The simulator never writes an automation's result itself. The engine, the
 automations and PRM_Agent react the way they would in a clinic. A third of

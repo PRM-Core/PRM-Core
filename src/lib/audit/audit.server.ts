@@ -24,7 +24,19 @@ export type AuditAction =
   | "mcp.token_generated"
   | "webhook.incoming_secret_rotated"
   | "webhook.destination_saved"
-  | "webhook.destination_deleted";
+  | "webhook.destination_deleted"
+  | "case.created"
+  | "case.status"
+  | "case.approved"
+  | "case.edited"
+  | "case.forwarded"
+  | "case.taken_over"
+  | "case.sent"
+  | "case.disclosed"
+  | "case.blocked"
+  | "case.escalated"
+  | "case.assigned"
+  | "case.closed";
 
 export interface Actor {
   id: string;

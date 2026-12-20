@@ -27,6 +27,7 @@ import {
   ShieldCheck,
   Sparkles,
   Bot,
+  FolderKanban,
   Stethoscope,
   Table2,
   Users,
@@ -49,6 +50,7 @@ import { Button } from "@/components/ui/button";
 import { PrmLogo, PrmLogoTile } from "@/components/PrmLogo";
 import { logoutUser } from "@/lib/api/auth.functions";
 import { getInboxUnreadCount } from "@/lib/api/inbox.functions";
+import { getPendingCaseCount } from "@/lib/api/cases.functions";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { useEffect, useState } from "react";
 import { t, localized } from "@/lib/i18n";
@@ -80,6 +82,7 @@ const care: typeof workspace = localized(() => [
 
 const engage = localized(() => [
   { title: t("Omnichannel Inbox"), url: "/inbox", icon: Inbox },
+  { title: t("Sprawy"), url: "/cases", icon: FolderKanban },
   { title: "PRM_Agent", url: "/agent", icon: Bot },
   { title: t("AI Copilot"), url: "/copilot", icon: Sparkles },
   { title: t("Consent & RODO"), url: "/consent", icon: ShieldCheck },
@@ -107,15 +110,23 @@ export function AppSidebar() {
   const navigate = useNavigate();
   const router = useRouter();
   const [unread, setUnread] = useState(0);
+  const [cases, setCases] = useState<{ enabled: boolean; pending: number }>({
+    enabled: false,
+    pending: 0,
+  });
 
   // Unread patient messages, polled slowly — the sidebar is on every screen, so
   // this is the one number that has to be right without anyone opening the inbox.
   useEffect(() => {
     if (!user) return;
-    const load = () =>
+    const load = () => {
       void getInboxUnreadCount()
         .then(setUnread)
         .catch(() => {});
+      void getPendingCaseCount()
+        .then(setCases)
+        .catch(() => {});
+    };
     load();
     const timer = setInterval(load, 30000);
     return () => clearInterval(timer);
@@ -140,6 +151,8 @@ export function AppSidebar() {
         <SidebarMenu>
           {items
             .filter((item) => !(podglad && item.edycja))
+            // Cases appear once they are turned on — until then the inbox is the place.
+            .filter((item) => item.url !== "/cases" || cases.enabled)
             .map((item) => (
               <SidebarMenuItem key={item.title}>
                 <SidebarMenuButton asChild isActive={isActive(item.url)} tooltip={item.title}>
@@ -148,6 +161,11 @@ export function AppSidebar() {
                     <span>{item.title}</span>
                   </Link>
                 </SidebarMenuButton>
+                {item.url === "/cases" && cases.pending > 0 && (
+                  <SidebarMenuBadge className="bg-destructive text-destructive-foreground">
+                    {cases.pending}
+                  </SidebarMenuBadge>
+                )}
                 {item.url === "/inbox" && unread > 0 && (
                   <SidebarMenuBadge className="bg-primary text-primary-foreground">
                     {unread}

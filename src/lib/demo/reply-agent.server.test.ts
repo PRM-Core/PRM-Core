@@ -67,6 +67,14 @@ beforeAll(async () => {
     );
   }) as unknown as typeof fetch;
   await resetDemo(Date.now());
+  // The demo runs with cases on, and the automation paused — this test is
+  // about the other way: cases off, the automation answering with the model.
+  const { saveCaseSettings } = await import("../cases/engine.server");
+  await saveCaseSettings({ enabled: false });
+  await getDb()
+    .update(automations)
+    .set({ status: "active" })
+    .where(eq(automations.id, "demo-auto-reply"));
   process.env.PRM_AI_MODE = "local";
   process.env.PRM_AI_LOCAL_URL = "http://127.0.0.1:11434/v1";
   process.env.PRM_AI_LOCAL_MODEL = "stub";
@@ -112,8 +120,9 @@ describe("the demo's reply automation", () => {
     expect(ai.config?.canWriteMessages).toBe("1");
     // Without a model the node takes its first path — that must be a person.
     expect(ai.paths?.[0].id).toBe("frontdesk");
+    // Seeded paused: with cases on, the cases agent answers patients' messages.
+    expect(def.active).toBe(false);
     const row = await getDb().select().from(automations).where(eq(automations.id, def.id)).get();
-    expect(row?.status).toBe("active");
     expect(row?.aiCallsPerDay).toBe(40);
   });
 
