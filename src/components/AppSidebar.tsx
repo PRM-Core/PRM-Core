@@ -9,7 +9,6 @@ import {
 import {
   AppWindow,
   BarChart3,
-  ClipboardList,
   Filter,
   Image as ImageIcon,
   Inbox,
@@ -55,8 +54,15 @@ import { ROLE_LABELS } from "@/lib/auth/roles";
 import { useEffect, useState } from "react";
 import { t, localized } from "@/lib/i18n";
 
+/**
+ * The dashboard on its own at the top, the patient conversations (Engage)
+ * right under it, then the marketing workspace — the order of a working day.
+ * "Plany leczenia" (`/care`) left the menu in 2.38.0; plans are reached from
+ * the patient's card, where they are used.
+ */
+const overview = localized(() => [{ title: t("Dashboard"), url: "/", icon: LayoutDashboard }]);
+
 const workspace = localized(() => [
-  { title: t("Dashboard"), url: "/", icon: LayoutDashboard },
   { title: t("Kontakty"), url: "/contacts", icon: Users },
   { title: t("Kontakty telefoniczne"), url: "/phone-contacts", icon: PhoneCall },
   { title: t("Segmenty"), url: "/segments", icon: Layers },
@@ -74,10 +80,6 @@ const workspace = localized(() => [
   // co wyszło z Newslettera, E-maila i SMS-a do segmentu.
   { title: t("Wysyłki"), url: "/campaigns", icon: Send },
   { title: t("Reports"), url: "/reports", icon: BarChart3 },
-]);
-
-const care: typeof workspace = localized(() => [
-  { title: t("Plany leczenia"), url: "/care", icon: ClipboardList },
 ]);
 
 const engage = localized(() => [
@@ -146,7 +148,7 @@ export function AppSidebar() {
   const podglad = isReadOnlyRole(user?.role) || isDemoVisitorRole(user?.role);
   const renderGroup = (label: string, items: Array<(typeof system)[number]>) => (
     <SidebarGroup>
-      <SidebarGroupLabel>{label}</SidebarGroupLabel>
+      {label && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
       <SidebarGroupContent>
         <SidebarMenu>
           {items
@@ -200,9 +202,9 @@ export function AppSidebar() {
         </Link>
       </SidebarHeader>
       <SidebarContent>
-        {renderGroup("Workspace", workspace)}
-        {renderGroup("Care", care)}
+        {renderGroup("", overview)}
         {renderGroup("Engage", engage)}
+        {renderGroup("Workspace", workspace)}
         {renderGroup("System", system)}
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">

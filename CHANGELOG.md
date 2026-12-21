@@ -8,6 +8,47 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.38.0] — Nowy pulpit, potwierdzanie wizyt i zastępca lekarza
+
+- **Nowy pulpit** odpowiada na pięć pytań kierownika placówki, liczonych
+  z bazy (ostatnie 30 dni): jak agent potwierdza wizyty i z jaką
+  skutecznością; ile osób jest teraz w kolejce terminów, ile wolnych
+  terminów i ofert w toku, co kolejka zajęła i ile dni zyskali pacjenci;
+  ile jest pytań pacjentów do lekarzy, do których lekarzy i jakiego rodzaju;
+  ile wiadomości agent obsłużył sam, bez udziału człowieka; ilu jest
+  pacjentów. Do tego, zgodnie z audytem, „Dziś i jutro” (wizyty,
+  potwierdzone, czekające, do działania) i „Wymaga działania” (sprawy po
+  terminie z właścicielem, odpowiedzi na potwierdzenie dla rejestracji).
+  Kampanie, wysyłki i aktywność kontaktów przeszły do Raporty → Marketing,
+  sygnały nocne agenta — na stronę PRM_Agent.
+- **Menu:** Engage zaraz pod pulpitem, potem Workspace. Grupa Care znika
+  z menu — plany leczenia są dostępne z karty pacjenta, gdzie się ich używa.
+- **Potwierdzanie wizyt (domyślnie wyłączone, Sprawy → Ustawienia):** SMS
+  72 h przed wizytą „Odpisz 1, aby potwierdzić, 2, aby zmienić termin, lub
+  3, aby odwołać”, jedno ponowienie 24 h przed. Odpowiedzi także własnymi
+  słowami („Tak, będę”, „później?”, „Odwołuję”, „Spóźnię się”).
+  **Brak odpowiedzi nie odwołuje wizyty**, a SMS, który nie doszedł, jest
+  oznaczony osobno („zadzwoń”), nie jako brak odpowiedzi. Prośba o zmianę,
+  odwołanie lub spóźnienie trafia do rejestracji jako sprawa; wizyta
+  zostaje w grafiku, dopóki rejestracja jej nie zmieni. Gdy grafik prowadzi
+  PRM Core, rejestracja odwołuje wizytę jednym przyciskiem w sprawie,
+  pacjent dostaje potwierdzenie, a zwolniony termin przejmuje kolejka.
+- **Zastępca lekarza:** w kontaktach lekarzy można wskazać zastępcę. Gdy
+  lekarz odpowie „2” albo nie odpowie po przypomnieniu, pytanie idzie do
+  zastępcy, a dopiero potem do rejestracji.
+- **Numer alarmowy według rynku:** odpowiedź na alarm podaje 112
+  w instalacji polskiej i 911 w angielskiej (USA); placówka może wpisać
+  własny numer (np. 999) w ustawieniach spraw. Wcześniej w obu wersjach
+  było 112.
+- **Ryzyko nieobecności bez gołego procentu:** lista wizyt zagrożonych
+  pokazuje poziom (wysokie / podwyższone / typowe) i powody telefonu;
+  procent zostaje w podpowiedzi.
+- **Demo:** potwierdzanie włączone, 30 dni historii odpowiedzi, kilka próśb
+  czekających na rejestrację, a symulowani pacjenci odpowiadają na nowe
+  prośby (część milczy).
+- Migracja 0094 jest wyłącznie dodająca (kolumny stanu potwierdzenia
+  wizyty i zastępcy lekarza).
+
 ## [2.37.0] — Sprawy: każda wiadomość pacjenta ma właściciela, a pytanie medyczne trafia do lekarza
 
 - **Nowa funkcja (domyślnie wyłączona, włącza administrator):** każdy SMS

@@ -251,6 +251,45 @@ async function handledByQueue(
 }
 
 /**
+ * An answer to the visit confirmation ("1", "przełóżmy", "spóźnię się"). The
+ * patient has had an acknowledgement; a change, cancellation or late notice
+ * also opened a case for the desk. Read unless it needs a person.
+ */
+async function handledByConfirmation(
+  input: RecordMessageInput,
+  result: RecordMessageResult,
+): Promise<boolean> {
+  try {
+    const { handleConfirmReply } = await import("../visits/confirm.server");
+    const out = await handleConfirmReply({
+      contactId: input.contactId,
+      body: input.body,
+      channel: "sms",
+      inboxMessageId: result.messageId,
+      at: input.occurredAt,
+    });
+    if (!out.handled) return false;
+    // A change, cancel or late notice without a case stays unread for the desk.
+    if (out.intent === "confirm" || out.caseId) {
+      const db = getDb();
+      const at = input.occurredAt ?? Date.now();
+      await db
+        .update(inboxMessages)
+        .set({ readAt: at })
+        .where(and(eq(inboxMessages.id, result.messageId), isNull(inboxMessages.readAt)));
+      await db
+        .update(inboxThreads)
+        .set({ unreadCount: sql`max(0, ${inboxThreads.unreadCount} - 1)` })
+        .where(eq(inboxThreads.id, result.threadId));
+    }
+    return true;
+  } catch (err) {
+    console.error("[visit-confirm] inbound SMS", err);
+    return false;
+  }
+}
+
+/**
  * With cases on, a patient's SMS or e-mail becomes (part of) a case and the
  * agent of the cases takes its turn. The "patient wrote" automations do not
  * start then — they would answer a second time. A message the agent dealt
@@ -306,6 +345,7 @@ export async function recordInboundMessage(
     // once the queue has dealt with it nobody else should answer it again: no
     // event for the automations, and nothing left to read.
     if (input.channel === "sms" && (await handledByQueue(input, result))) return result;
+    if (input.channel === "sms" && (await handledByConfirmation(input, result))) return result;
     if (await handledByCases(input, result)) return result;
     await emitEvent({
       type: "contact.message_received",

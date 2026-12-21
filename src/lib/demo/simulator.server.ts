@@ -20,6 +20,7 @@ import { emitEvent } from "../engine/events.server";
 import { demoOutbox, ensureDemoOutbox } from "./outbox.server";
 import { answerQueueMessages } from "./slot-queue.server";
 import { answerDoctorCases, askDoctorSometimes } from "./cases.server";
+import { answerConfirmations } from "./confirm.server";
 import { nextPersonNumber, noShowChance, templateId, warsawAt } from "./seed.server";
 import {
   BOOKED_BY_PHONE,
@@ -91,6 +92,8 @@ export interface SimulatorStep {
   consentReplies: number;
   /** Doctors' answers in cases (1/2/3, OK, their own words). */
   doctorReplies: number;
+  /** Patients' answers to the visit confirmation (1/2/3, their own words). */
+  confirmReplies: number;
 }
 
 const empty = (): SimulatorStep => ({
@@ -111,6 +114,7 @@ const empty = (): SimulatorStep => ({
   offerReplies: 0,
   consentReplies: 0,
   doctorReplies: 0,
+  confirmReplies: 0,
 });
 
 /**
@@ -660,6 +664,7 @@ export async function simulateStep(
   out.consentReplies += queue.consentReplies;
   if (await askDoctorSometimes(now)) out.replies++;
   out.doctorReplies += await answerDoctorCases(now);
+  out.confirmReplies += await answerConfirmations(now);
   if (r() < RATES.lead && (await newLead(r))) out.leads++;
   if (r() < RATES.booking && (await newBooking(r, now, "online"))) out.bookings++;
   if (r() < RATES.phone && (await newBooking(r, now, "phone"))) out.phoneBookings++;

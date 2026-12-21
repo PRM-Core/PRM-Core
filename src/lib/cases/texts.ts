@@ -11,9 +11,10 @@ export const staffLabel = (body: string) => t("Rejestracja: {body}", { body });
 export const doctorLabel = (doctor: string, body: string) =>
   t("Odpowiedź lekarza ({doctor}): {body}", { doctor, body });
 
-export const alarmText = () =>
+export const alarmText = (number: string) =>
   t(
-    "Jeśli to nagły stan zagrażający życiu lub zdrowiu, zadzwoń natychmiast pod numer alarmowy 112. Twoją wiadomość przekazaliśmy personelowi.",
+    "Jeśli to nagły stan zagrażający życiu lub zdrowiu, zadzwoń natychmiast pod numer alarmowy {number}. Twoją wiadomość przekazaliśmy personelowi.",
+    { number },
   );
 export const unknownSenderText = () =>
   t(

@@ -40,6 +40,9 @@ import {
   replyInCase,
   saveCaseSettingsFn,
   saveDoctorContactFn,
+  getVisitConfirmSettings,
+  saveVisitConfirmSettings,
+  cancelCaseVisit,
   takeOverCase,
 } from "@/lib/api/cases.functions";
 import { getContactsPage } from "@/lib/api/contacts.functions";
@@ -49,6 +52,7 @@ import type {
   CaseMessageView,
   DoctorContactView,
 } from "@/lib/cases/views.server";
+import type { ConfirmSettings } from "@/lib/visits/confirm";
 import type { CaseSettings } from "@/lib/cases/settings";
 import { AUTO_TOPICS } from "@/lib/cases/settings";
 import { smsSegments } from "@/lib/cases/checks";
@@ -223,12 +227,15 @@ function CasesPage() {
       </div>
 
       {showSettings && isAdmin && (
-        <CaseSettingsCard
-          onSaved={(s) => {
-            setSettings(s);
-            load();
-          }}
-        />
+        <>
+          <CaseSettingsCard
+            onSaved={(s) => {
+              setSettings(s);
+              load();
+            }}
+          />
+          <ConfirmSettingsCard />
+        </>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -661,6 +668,21 @@ function CasePanel({
                 <Hand className="h-3.5 w-3.5 mr-1.5" /> {t("Przejmij rozmowę")}
               </Button>
             )}
+            {c.canCancelVisit && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  act(
+                    () => cancelCaseVisit({ data: { id: c.id } }),
+                    t("Wizyta odwołana, pacjent dostał potwierdzenie."),
+                  )
+                }
+              >
+                {t("Odwołaj wizytę w grafiku")}
+              </Button>
+            )}
             <Button
               size="sm"
               variant="ghost"
@@ -740,6 +762,92 @@ function AssignPatient({
         ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * Visit confirmation: when the patient is asked to answer 1/2/3. Silence never
+ * cancels a visit; change and cancel requests become cases for the desk.
+ */
+function ConfirmSettingsCard() {
+  const [s, setS] = useState<ConfirmSettings | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    getVisitConfirmSettings()
+      .then(setS)
+      .catch(() => undefined);
+  }, []);
+  if (!s) return null;
+  const set = (patch: Partial<ConfirmSettings>) => setS({ ...s, ...patch });
+  const num = (label: string, value: number, onChange: (v: number) => void) => (
+    <div className="space-y-1">
+      <Label className="text-xs">{label}</Label>
+      <Input type="number" value={value} onChange={(e) => onChange(Number(e.target.value))} />
+    </div>
+  );
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">{t("Potwierdzanie wizyt")}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <label className="flex items-start gap-3 rounded-lg border border-border p-3">
+          <Switch checked={s.enabled} onCheckedChange={(v) => set({ enabled: v })} />
+          <span>
+            <span className="text-sm font-medium block">
+              {t("Agent prosi o potwierdzenie wizyty")}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {t(
+                "SMS: „Odpisz 1, aby potwierdzić, 2, aby zmienić termin, lub 3, aby odwołać”. Brak odpowiedzi nie odwołuje wizyty. Prośba o zmianę lub odwołanie trafia do rejestracji jako sprawa — wizyta zostaje w grafiku, dopóki rejestracja jej nie zmieni.",
+              )}
+            </span>
+          </span>
+        </label>
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          {num(t("Pierwsza prośba (h przed wizytą)"), s.firstHours, (v) => set({ firstHours: v }))}
+          {num(t("Ponowienie (h przed wizytą, 0 = bez)"), s.repeatHours, (v) =>
+            set({ repeatHours: v }),
+          )}
+          {num(t("Nie pytaj, gdy umówiono w ciągu (h)"), s.skipIfBookedWithinHours, (v) =>
+            set({ skipIfBookedWithinHours: v }),
+          )}
+          <div className="space-y-1">
+            <Label className="text-xs">{t("Wysyłka od")}</Label>
+            <Input
+              type="time"
+              value={s.sendHours.from}
+              onChange={(e) => set({ sendHours: { ...s.sendHours, from: e.target.value } })}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">{t("Wysyłka do")}</Label>
+            <Input
+              type="time"
+              value={s.sendHours.to}
+              onChange={(e) => set({ sendHours: { ...s.sendHours, to: e.target.value } })}
+            />
+          </div>
+        </div>
+        <Button
+          disabled={saving}
+          onClick={async () => {
+            setSaving(true);
+            try {
+              setS(await saveVisitConfirmSettings({ data: s }));
+              toast.success(t("Ustawienia potwierdzeń zapisane."));
+            } catch (err) {
+              toast.error(t("Nie udało się zapisać ustawień"), { description: String(err) });
+            } finally {
+              setSaving(false);
+            }
+          }}
+        >
+          {saving && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
+          {t("Zapisz ustawienia")}
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -869,6 +977,17 @@ function CaseSettingsCard({ onSaved }: { onSaved: (s: CaseSettings) => void }) {
           {num(t("Najdłuższa odpowiedź agenta (znaki)"), s.maxAgentChars, (v) =>
             set({ maxAgentChars: v }),
           )}
+          <div className="space-y-1">
+            <Label className="text-xs">{t("Numer alarmowy w odpowiedzi na alarm")}</Label>
+            <Input
+              value={s.emergencyNumber}
+              inputMode="numeric"
+              placeholder={t("domyślnie: 112 (PL) / 911 (USA)")}
+              onChange={(e) =>
+                set({ emergencyNumber: e.target.value.replace(/\D/g, "").slice(0, 6) })
+              }
+            />
+          </div>
         </div>
         <Button onClick={save} disabled={saving}>
           {saving && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
@@ -883,7 +1002,12 @@ function CaseSettingsCard({ onSaved }: { onSaved: (s: CaseSettings) => void }) {
             )}
           </p>
           {doctors.map((d) => (
-            <DoctorRow key={d.doctorName} d={d} onSaved={loadDoctors} />
+            <DoctorRow
+              key={d.doctorName}
+              d={d}
+              others={doctors.filter((o) => o.id && o.id !== d.id && o.active)}
+              onSaved={loadDoctors}
+            />
           ))}
         </div>
       </CardContent>
@@ -891,12 +1015,20 @@ function CaseSettingsCard({ onSaved }: { onSaved: (s: CaseSettings) => void }) {
   );
 }
 
-function DoctorRow({ d, onSaved }: { d: DoctorContactView; onSaved: () => void }) {
+function DoctorRow({
+  d,
+  others,
+  onSaved,
+}: {
+  d: DoctorContactView;
+  others: DoctorContactView[];
+  onSaved: () => void;
+}) {
   const [v, setV] = useState(d);
   const [busy, setBusy] = useState(false);
   const dirty = JSON.stringify(v) !== JSON.stringify(d);
   return (
-    <div className="grid grid-cols-1 md:grid-cols-[1.2fr_1fr_1.3fr_auto_auto_auto] gap-2 items-center rounded-lg border p-2">
+    <div className="grid grid-cols-1 md:grid-cols-[1.2fr_1fr_1.3fr_auto_1fr_auto_auto] gap-2 items-center rounded-lg border p-2">
       <span className="text-sm font-medium">{d.doctorName}</span>
       <Input
         value={v.phone}
@@ -920,6 +1052,22 @@ function DoctorRow({ d, onSaved }: { d: DoctorContactView; onSaved: () => void }
           <SelectItem value="email">{t("E-mail")}</SelectItem>
         </SelectContent>
       </Select>
+      <Select
+        value={v.substituteId || "none"}
+        onValueChange={(id) => setV({ ...v, substituteId: id === "none" ? "" : id })}
+      >
+        <SelectTrigger className="h-9" aria-label={t("Zastępca")}>
+          <SelectValue placeholder={t("Zastępca")} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">{t("Bez zastępcy")}</SelectItem>
+          {others.map((o) => (
+            <SelectItem key={o.id} value={o.id}>
+              {t("Zastępca: {name}", { name: o.doctorName })}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <label className="flex items-center gap-1.5 text-xs">
         <Switch checked={v.active} onCheckedChange={(a) => setV({ ...v, active: a })} />{" "}
         {t("aktywny")}
@@ -931,7 +1079,17 @@ function DoctorRow({ d, onSaved }: { d: DoctorContactView; onSaved: () => void }
         onClick={async () => {
           setBusy(true);
           try {
-            await saveDoctorContactFn({ data: { ...v, smsEnabled: v.smsEnabled } });
+            await saveDoctorContactFn({
+              data: {
+                doctorName: v.doctorName,
+                phone: v.phone,
+                email: v.email,
+                preferredChannel: v.preferredChannel,
+                smsEnabled: v.smsEnabled,
+                active: v.active,
+                substituteId: v.substituteId,
+              },
+            });
             toast.success(t("Zapisano kontakt lekarza."));
             onSaved();
           } catch (err) {

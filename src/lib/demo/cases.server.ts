@@ -255,7 +255,7 @@ export async function seedCases(now: number): Promise<void> {
         at(7.8),
       );
   }
-  // 5. Chest pain, yesterday: 112 at once, and the desk closed it after calling.
+  // 5. Chest pain, yesterday: the emergency number at once, and the desk closed it after calling.
   {
     const p = pick(7);
     await patientSays(

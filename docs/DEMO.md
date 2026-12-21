@@ -173,6 +173,14 @@ can happen during a visit. A doctor answers a few minutes after each
 message — mostly 1, sometimes 2 or 3, sometimes nothing — by a fate fixed
 by the case.
 
+**Visit confirmation** (`src/lib/demo/confirm.server.ts`) is on, with 30
+days of answers already in the visits (most confirmed, some silent, a few
+asking to change or cancel, a few SMS not delivered), so the dashboard has
+numbers from the first minute, and up to three requests waiting for the
+desk as cases. Patients answer the engine's new requests within the hour —
+1, "Tak, będę", 2, 3 or a late notice — and some never do; silence keeps
+the visit booked.
+
 The simulator never writes an automation's result itself. The engine, the
 automations and PRM_Agent react the way they would in a clinic. A third of
 bookings start within the next two and a half hours, so a visitor also sees

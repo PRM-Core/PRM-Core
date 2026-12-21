@@ -4,8 +4,8 @@ export const cases: Record<string, string> = {
   "Wiadomość automatyczna: {body}": "Automated message: {body}",
   "Rejestracja: {body}": "Front desk: {body}",
   "Odpowiedź lekarza ({doctor}): {body}": "Doctor's answer ({doctor}): {body}",
-  "Jeśli to nagły stan zagrażający życiu lub zdrowiu, zadzwoń natychmiast pod numer alarmowy 112. Twoją wiadomość przekazaliśmy personelowi.":
-    "If this is an emergency that threatens life or health, call the emergency number 112 now. We have passed your message to our staff.",
+  "Jeśli to nagły stan zagrażający życiu lub zdrowiu, zadzwoń natychmiast pod numer alarmowy {number}. Twoją wiadomość przekazaliśmy personelowi.":
+    "If this is an emergency that threatens life or health, call {number} now. We have passed your message to our staff.",
   "Dzień dobry, nie rozpoznajemy tego numeru. Aby odpowiedzieć, potrzebujemy imienia, nazwiska i daty urodzenia pacjenta. Prosimy nie przesyłać informacji o zdrowiu — rejestracja odezwie się po sprawdzeniu.":
     "Hello, we do not recognise this number. To answer we need the patient's first name, surname and date of birth. Please do not send health information — the front desk will get back to you once it has checked.",
   "Dzień dobry, ten numer jest zapisany przy kilku pacjentach. Kogo dotyczy wiadomość? {list}. Odpisz numerem.":
@@ -60,8 +60,8 @@ export const cases: Record<string, string> = {
     "Case #{n}: there is no suggested answer — please write your own.",
   "Sprawa #{n}: odpowiedź zawiera numer telefonu albo adres e-mail, więc nie wyszła do pacjenta. Przekazaliśmy ją rejestracji.":
     "Case #{n}: the answer contains a phone number or an e-mail address, so it was not sent to the patient. We have passed it to the front desk.",
-  "Sprawa #{n}: wiadomość wygląda na stan nagły — pacjent dostał informację o 112.":
-    "Case #{n}: the message looks like an emergency — the patient has been told to call 112.",
+  "Sprawa #{n}: wiadomość wygląda na stan nagły — pacjent dostał numer alarmowy {number}.":
+    "Case #{n}: the message looks like an emergency — the patient has been told to call {number}.",
 
   // ── Topics and categories ──
   "Godziny otwarcia": "Opening hours",
@@ -99,8 +99,8 @@ export const cases: Record<string, string> = {
 
   // ── Notes in the case ──
   "Agent: {category} — słowa: {words}.": "Agent: {category} — words: {words}.",
-  "Alarm: pacjent dostał informację o 112. Skontaktuj się z nim.":
-    "Alarm: the patient was told to call 112. Get in touch with them.",
+  "Alarm: pacjent dostał numer alarmowy {number}. Skontaktuj się z nim.":
+    "Alarm: the patient was told to call {number}. Get in touch with them.",
   "Baza wiedzy nie ma odpowiedzi — szkic do uzupełnienia i zatwierdzenia.":
     "The knowledge base has no answer — a draft to complete and approve.",
   "Brak reakcji w terminie — przekazano kolejnej osobie.":

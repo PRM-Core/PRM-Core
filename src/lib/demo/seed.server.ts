@@ -1114,6 +1114,9 @@ export async function resetDemo(
   const { seedCases } = await import("./cases.server");
   await seedCases(now);
 
+  const { seedConfirmations } = await import("./confirm.server");
+  await seedConfirmations(now);
+
   const { runAgentNightly } = await import("../agent/signals.server");
   await runAgentNightly(now);
   await setSetting("agent.nightly.day", warsawDay(now));

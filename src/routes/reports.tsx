@@ -24,6 +24,8 @@ import { MarketingView } from "@/components/reports/MarketingView";
 import { Badge } from "@/components/ui/badge";
 import { ArrowUpRight, ArrowDownRight, Loader2 } from "lucide-react";
 import { getReports, type ReportsData } from "@/lib/api/reports.functions";
+import { getDashboard, type DashboardData } from "@/lib/api/dashboard.functions";
+import { PatientActivityCard } from "@/components/dashboard/PatientActivityCard";
 import { CustomReports } from "@/components/reports/custom/CustomReports";
 import { isReadOnlyRole } from "@/lib/auth/roles";
 import { t } from "@/lib/i18n";
@@ -61,6 +63,14 @@ function ReportsPage() {
   /** Otwarty raport wysyłki; `null` = lista. */
   const [openId, setOpenId] = useState<string | null>(search.send ?? null);
 
+  // Contacts' activity moved here from the dashboard in 2.38.0: it is marketing's view.
+  const [dash, setDash] = useState<DashboardData | null>(null);
+  useEffect(() => {
+    getDashboard()
+      .then(setDash)
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     getReports().then(setData);
   }, []);
@@ -93,7 +103,8 @@ function ReportsPage() {
           <FinanceView isAdmin={user?.role === "admin"} />
         </TabsContent>
 
-        <TabsContent value="marketing" className="mt-5">
+        <TabsContent value="marketing" className="mt-5 space-y-6">
+          <PatientActivityCard statusTotals={dash?.statusTotals ?? null} />
           <MarketingView />
         </TabsContent>
 

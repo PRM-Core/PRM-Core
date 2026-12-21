@@ -341,3 +341,34 @@ export const getPatientActivity = createServerFn({ method: "GET" })
     if (blad) throw new Error(blad);
     return loadPatientActivity(data);
   });
+
+/**
+ * The new dashboard (2.38.0): confirmations, the queue, doctors' questions,
+ * the agent's own answers, patients, today/tomorrow and what is overdue.
+ * Counts only, plus case numbers and titles — the cases list shows those too.
+ */
+export const getOverview = createServerFn({ method: "GET" })
+  .middleware([allowReporter])
+  .handler(async () => {
+    const [
+      { loadOverview },
+      { getConfirmSettings },
+      { getSlotQueueSettings },
+      { getCaseSettings },
+    ] = await Promise.all([
+      import("../dashboard/overview.server"),
+      import("../visits/confirm.server"),
+      import("../slots/engine.server"),
+      import("../cases/engine.server"),
+    ]);
+    const [confirm, queue, cases] = await Promise.all([
+      getConfirmSettings(),
+      getSlotQueueSettings(),
+      getCaseSettings(),
+    ]);
+    return loadOverview(Date.now(), {
+      confirmEnabled: confirm.enabled,
+      queueEnabled: queue.enabled,
+      casesEnabled: cases.enabled,
+    });
+  });

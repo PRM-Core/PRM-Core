@@ -247,11 +247,23 @@ export function AgentSignalsCard() {
                       factorLabel(f.feature, f.contribution > 0),
                     );
                     return (
-                      <li key={r.visitId} className="flex items-center gap-3 px-3 py-2 text-sm">
+                      <li key={r.visitId} className="flex items-start gap-3 px-3 py-2 text-sm">
+                        {/* A level, not a bare percentage: the reasons below are what the desk acts on. */}
                         <span
-                          className={`w-12 text-right font-semibold ${r.probability >= 0.3 ? "text-destructive" : ""}`}
+                          title={pct(r.probability)}
+                          className={`mt-0.5 w-24 shrink-0 rounded-md px-1.5 py-0.5 text-center text-[11px] font-medium ${
+                            r.probability >= 0.3
+                              ? "bg-destructive/10 text-destructive"
+                              : r.probability >= 0.15
+                                ? "bg-warning/15 text-foreground"
+                                : "bg-muted text-muted-foreground"
+                          }`}
                         >
-                          {pct(r.probability)}
+                          {r.probability >= 0.3
+                            ? t("ryzyko wysokie")
+                            : r.probability >= 0.15
+                              ? t("ryzyko podwyższone")
+                              : t("ryzyko typowe")}
                         </span>
                         <div className="min-w-0 flex-1">
                           <Link
@@ -273,7 +285,10 @@ export function AgentSignalsCard() {
                             {r.doctor ? ` · ${r.doctor}` : ""}
                           </span>
                           {factors.length > 0 && (
-                            <div className="text-xs text-muted-foreground truncate">
+                            <div className="text-xs">
+                              <span className="text-muted-foreground">
+                                {t("Dlaczego zadzwonić:")}{" "}
+                              </span>
                               {factors.join(" · ")}
                             </div>
                           )}

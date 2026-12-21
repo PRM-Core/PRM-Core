@@ -871,7 +871,7 @@ and English, in this order:
 
 | Category                 | Example                                   | What the agent does                                                                                                                                              |
 | ------------------------ | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **alarm**                | "chest pain, my arm is going numb"        | at once an SMS with 112, the case to the desk at the top of the list; no doctor's handshake                                                                      |
+| **alarm**                | "chest pain, my arm is going numb"        | at once an SMS with the emergency number (112 in Poland, 911 in the US, or the clinic's own), the case to the desk at the top of the list; no doctor's handshake |
 | **from recommendations** | "how long should I keep the dressing on?" | a quote of the doctor's recommendations from the patient's card, as a draft for the desk to approve — only when the card has recommendations                     |
 | **medical**              | "is the swelling normal?"                 | to a doctor (below)                                                                                                                                              |
 | **organisational**       | opening hours, address, parking, payments | a short answer itself — "Automated message: …" — if the topic is on the list in the settings and the knowledge base has an entry; otherwise a draft for the desk |
@@ -952,3 +952,48 @@ Not built: delivery reports (`providerMessageId` stays empty), working
 hours for the doctors' deadlines (absolute minutes), a dedicated relay
 number per case (the sender number is one setting; `relay_bindings` already
 pairs a doctor, a number and a case).
+
+## 19. Visit confirmation, doctors' substitutes and the dashboard (since 2.38.0)
+
+**Visit confirmation** (`src/lib/visits/confirm.ts`, `confirm.server.ts`;
+off by default, Cases → Settings → Visit confirmation). 72 h before a
+visit the patient gets: "A reminder of your visit: … Reply 1 to confirm, 2
+to change the time or 3 to cancel." Whoever has not answered gets one
+repeat 24 h before. Only inside the sending hours (08:00–20:00 by default),
+never for a visit booked less than 24 h ahead, and never while the
+earlier-slot queue is waiting for the same patient's "TAK".
+
+| Answer                                       | What happens                                                           |
+| -------------------------------------------- | ---------------------------------------------------------------------- |
+| 1, "Tak, będę", "yes"                        | confirmed; a thank-you; nothing for the desk                           |
+| 2, "przełóżmy", "później?"                   | "the desk will offer a new time; until then your visit stands"; a case |
+| 3, "odwołuję", "nie przyjdę"                 | "we have your request; the desk will confirm"; a case                  |
+| "spóźnię się"                                | a thank-you; a case for the desk                                       |
+| a question ("tak, ale czy mam skierowanie?") | not an answer: it goes on to the cases as usual                        |
+| silence                                      | **nothing** — the visit stays booked and shows as "awaiting a reply"   |
+| the SMS did not go out                       | `failed` — shown apart from silence, so the desk calls                 |
+
+The engine never cancels or moves a visit. Where PRM Core holds the
+schedule, the desk cancels a visit from the case with one button: the
+patient is told, the case closes, and the earlier-slot queue takes the
+freed slot on its next run. With a booking system, the desk cancels there.
+
+**A doctor's substitute** (Cases → Settings → doctors' contacts). When the
+doctor answers 2 or stays silent past the reminder, the question goes to
+the substitute (header, 1/2/3, as usual), and only then to the desk.
+
+**The emergency number** follows the installation's market: 112 with
+`PRM_LOCALE=pl`, 911 with `en`. A clinic elsewhere sets its own in the
+cases' settings.
+
+**The dashboard** (`src/lib/dashboard/overview.server.ts`) answers, from
+the database and for the last 30 days: how visits are confirmed (each
+answer, effectiveness = confirmed of delivered, median time to reply); the
+slot queue now (patients waiting, free slots, offers out) and what it did
+(freed, filled by the queue, filled otherwise, lost, effectiveness, days
+gained); patients' questions by kind and by doctor; how many patient
+messages the agent handled with no person involved; patients. Plus today
+and tomorrow, and what is overdue, with its owner. Campaigns, sends and
+contacts' activity are in Reports → Marketing; the nightly signals on the
+PRM_Agent page, where the no-show list shows a level and the reasons to
+call, not a bare percentage.

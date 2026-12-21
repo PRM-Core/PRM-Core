@@ -43,7 +43,7 @@ import { checkConsent } from "../consent/consent.server";
 import { logStep } from "../engine/log.server";
 import { pickSpecialist, type SpecialistBasis } from "../agent/specialist";
 import { fold } from "../agent/triage";
-import { intlLocale, t } from "../i18n";
+import { defaultLocale, intlLocale, t } from "../i18n";
 import {
   caseTitle,
   classifyMessage,
@@ -54,7 +54,7 @@ import {
 } from "./classify";
 import { leakedContact, unfamiliarTerms } from "./checks";
 import { parseDoctorReply, patientLabel } from "./doctor-replies";
-import { normalizeCaseSettings, type CaseSettings } from "./settings";
+import { emergencyNumberOf, normalizeCaseSettings, type CaseSettings } from "./settings";
 import * as T from "./texts";
 import { caseTransport, replyToAddress, tokenFromAddress } from "./transport.server";
 
@@ -624,21 +624,39 @@ async function autoAnswer(
   return clip(entry.content, settings.maxAgentChars);
 }
 
-/** First thing on an alarm: the patient hears "112" at once, the staff are told. */
+/**
+ * First thing on an alarm: the patient hears the emergency number at once
+ * (112 in Poland, 911 in the US, or the clinic's own), the staff are told.
+ */
 async function raiseAlarm(c: CaseRow, now: number): Promise<CaseRow> {
-  await sendToPatient(c, T.agentLabel(T.alarmText()), { type: "agent", name: AGENT.name }, now, {
-    safety: true,
-  });
+  const number = emergencyNumberOf(await getCaseSettings(), defaultLocale());
+  await sendToPatient(
+    c,
+    T.agentLabel(T.alarmText(number)),
+    { type: "agent", name: AGENT.name },
+    now,
+    {
+      safety: true,
+    },
+  );
   await logStep({
     kind: "error",
     contactId: c.contactId ?? undefined,
-    message: t("Sprawa #{n}: wiadomość wygląda na stan nagły — pacjent dostał informację o 112.", {
-      n: c.number,
-    }),
+    message: t(
+      "Sprawa #{n}: wiadomość wygląda na stan nagły — pacjent dostał numer alarmowy {number}.",
+      {
+        n: c.number,
+        number,
+      },
+    ),
     detail: { source: "cases", case: String(c.number) },
   });
   const fresh = (await loadCaseRow(c.id)) ?? c;
-  return toDesk(fresh, t("Alarm: pacjent dostał informację o 112. Skontaktuj się z nim."), now);
+  return toDesk(
+    fresh,
+    t("Alarm: pacjent dostał numer alarmowy {number}. Skontaktuj się z nim.", { number }),
+    now,
+  );
 }
 
 /**
@@ -744,6 +762,19 @@ const CONFIDENCE: Record<SpecialistBasis | "staff", number> = {
  * who said "not my patient" is not asked again; low confidence or no way to
  * reach the doctor → the desk.
  */
+/** The doctor's substitute, when one is set, active and has not declined this case. */
+function substituteFor(
+  doctor: DoctorContactRow,
+  c: CaseRow,
+  all: DoctorContactRow[],
+): DoctorContactRow | null {
+  if (!doctor.substituteId || doctor.substituteId === doctor.id) return null;
+  const sub = all.find((d) => d.id === doctor.substituteId);
+  return sub && sub.active === 1 && !c.declinedBy.includes(sub.id) && (sub.phone || sub.email)
+    ? sub
+    : null;
+}
+
 async function routeToDoctor(
   c: CaseRow,
   contact: ContactRow,
@@ -769,13 +800,23 @@ async function routeToDoctor(
   const basis = chosen ? "staff" : (pick?.basis ?? "");
   const confidence = basis ? CONFIDENCE[basis as SpecialistBasis | "staff"] : 0;
   const all = await allDoctorContacts();
-  const doctor =
+  let doctor =
     chosen ??
     all.find(
       (d) =>
         d.active === 1 && fold(d.doctorName) === fold(doctorName) && !c.declinedBy.includes(d.id),
     ) ??
     null;
+  // The patient's doctor declined, is away or has no contact: their substitute takes it.
+  let substituteOf = "";
+  if (!doctor && doctorName) {
+    const primary = all.find((d) => fold(d.doctorName) === fold(doctorName));
+    const sub = primary ? substituteFor(primary, c, all) : null;
+    if (primary && sub) {
+      doctor = sub;
+      substituteOf = primary.doctorName;
+    }
+  }
   const visit = visits
     .filter((v) => fold(v.doctor) === fold(doctorName) && v.startsAt !== null)
     .sort(
@@ -785,7 +826,7 @@ async function routeToDoctor(
   let fresh = await setCase(
     c,
     {
-      doctorName,
+      doctorName: doctor && substituteOf ? doctor.doctorName : doctorName,
       routingConfidence: confidence || null,
       routingBasis: basis,
       visitId: visit?.id ?? c.visitId,
@@ -809,6 +850,16 @@ async function routeToDoctor(
             },
           );
     return toDesk(fresh, why, now);
+  }
+  if (substituteOf) {
+    await internal(
+      fresh,
+      t("Lekarz {doctor} niedostępny — pytanie idzie do zastępcy: {substitute}.", {
+        doctor: substituteOf,
+        substitute: doctor.doctorName,
+      }),
+      now,
+    );
   }
 
   // The proposed answer: a recommendation of this doctor, quoted — or nothing.
@@ -1027,6 +1078,102 @@ export async function handlePatientMessage(input: {
   }
   const after = await processCase(c, contact, input.body, cls, settings, now);
   return { handled: true, needsPerson: after.status === "pending_approval", caseId: after.id };
+}
+
+/**
+ * A case for the front desk, opened by another part of the product — an
+ * answer to the visit confirmation (change, cancel, late). The patient has
+ * already had an acknowledgement; the desk acts, and answers from the case.
+ */
+export async function openDeskCase(input: {
+  contactId: string;
+  visitId: string | null;
+  title: string;
+  body: string;
+  channel: "sms" | "email";
+  inboxMessageId: string | null;
+  note: string;
+  topic?: string;
+  at?: number;
+}): Promise<CaseRow | null> {
+  const settings = await getCaseSettings();
+  if (!settings.enabled) return null;
+  const now = input.at ?? Date.now();
+  const contact = await getDb()
+    .select()
+    .from(contacts)
+    .where(eq(contacts.id, input.contactId))
+    .get();
+  if (!contact) return null;
+  const c = await createCase(
+    {
+      contactId: contact.id,
+      category: "organizational",
+      topic: input.topic ?? "reschedule",
+      title: input.title,
+      channel: input.channel,
+    },
+    now,
+  );
+  if (input.visitId)
+    await getDb().update(cases).set({ visitId: input.visitId }).where(eq(cases.id, c.id));
+  await addMessage(
+    c,
+    {
+      direction: "inbound",
+      party: "patient",
+      authorType: "patient",
+      authorId: contact.id,
+      authorName: fullName(contact),
+      channel: input.channel,
+      body: input.body,
+      status: "delivered",
+      inboxMessageId: input.inboxMessageId,
+    },
+    now,
+  );
+  return toDesk({ ...c, visitId: input.visitId }, input.note, now);
+}
+
+/**
+ * The desk cancels the visit a patient asked to cancel. Only where PRM Core
+ * holds the schedule (no booking system that it cannot write to): the visit
+ * becomes `cancelled`, and the earlier-slot queue takes the freed slot on its
+ * next run. The patient is told; the case closes.
+ */
+export async function cancelVisitFromCase(
+  caseId: string,
+  actor: Actor,
+  now = Date.now(),
+): Promise<CaseRow> {
+  const c = await loadCaseRow(caseId);
+  if (!c || !c.visitId) throw new Error(t("Sprawa nie dotyczy wizyty."));
+  const { activeScheduleProvider } = await import("../slots/engine.server");
+  if (!(await activeScheduleProvider()).writes) {
+    throw new Error(
+      t(
+        "Grafik prowadzi system rezerwacji — odwołaj wizytę tam; PRM Core zobaczy to przy synchronizacji.",
+      ),
+    );
+  }
+  const db = getDb();
+  const visit = await db.select().from(contactVisits).where(eq(contactVisits.id, c.visitId)).get();
+  if (!visit) throw new Error(t("Nie znaleziono wizyty."));
+  if (visit.systemStatus !== "cancelled") {
+    await db
+      .update(contactVisits)
+      .set({ systemStatus: "cancelled" })
+      .where(eq(contactVisits.id, visit.id));
+  }
+  await audit("case.status", c, { visit: visit.id, action: "visit_cancelled" }, actor, now);
+  const { cancelDoneText } = await import("../visits/confirm");
+  const text = T.staffLabel(
+    cancelDoneText({ startsAt: visit.startsAt ?? now, doctor: visit.doctor, title: visit.title }),
+  );
+  await sendToPatient(c, text, { type: "staff", id: actor.id, name: actor.name }, now, {
+    approvedBy: actor,
+  });
+  return closeCase(c.id, actor, now);
 }
 
 export const CATEGORY_LABELS = (): Record<CaseCategory, string> => ({
@@ -1764,6 +1911,7 @@ export async function saveDoctorContact(input: {
   preferredChannel: "sms" | "email";
   smsEnabled: boolean;
   active: boolean;
+  substituteId?: string;
 }): Promise<void> {
   const name = input.doctorName.trim();
   if (!name) throw new Error(t("Brak nazwiska lekarza."));
@@ -1774,6 +1922,7 @@ export async function saveDoctorContact(input: {
     preferredChannel: input.preferredChannel,
     smsEnabled: input.smsEnabled ? 1 : 0,
     active: input.active ? 1 : 0,
+    ...(input.substituteId !== undefined ? { substituteId: input.substituteId } : {}),
     updatedAt: now,
   };
   await getDb()
@@ -1845,6 +1994,28 @@ export async function runCases(now = Date.now()): Promise<{ escalated: number; c
         await audit("case.escalated", c, { to: "doctor_reminder" }, AGENT, now);
       } else {
         if (doctor) await replyToDoctor(doctor, T.doctorToDesk(c.number));
+        // Before the desk: the doctor's substitute, once.
+        const sub = doctor ? substituteFor(doctor, c, await allDoctorContacts()) : null;
+        const contact = sub ? await contactOf(c) : null;
+        if (doctor && sub && contact) {
+          await deactivateBindings(c.id, now);
+          const passed = await setCase(c, { declinedBy: [...c.declinedBy, doctor.id] }, now);
+          await internal(
+            passed,
+            t(
+              "Lekarz ({doctor}) nie odpowiedział w terminie — pytanie idzie do zastępcy: {substitute}.",
+              {
+                doctor: doctor.doctorName,
+                substitute: sub.doctorName,
+              },
+            ),
+            now,
+          );
+          await routeToDoctor(passed, contact, await patientQuestion(c.id, ""), settings, now, sub);
+          await audit("case.escalated", c, { to: "substitute" }, AGENT, now);
+          escalated++;
+          continue;
+        }
         const promise = Math.ceil((now + settings.promiseHours * HOUR) / HOUR) * HOUR;
         await sendToPatient(
           c,

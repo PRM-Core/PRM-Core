@@ -67,7 +67,16 @@ export interface CaseDetail extends CaseListItem {
   candidates: { id: string; name: string }[];
   /** Shown to the desk only, for an unknown sender. */
   fromAddress: string;
-  visit: { title: string; startsAt: number | null; doctor: string } | null;
+  visit: {
+    title: string;
+    startsAt: number | null;
+    doctor: string;
+    systemStatus: string;
+    /** The patient's answer to the visit confirmation, when there was one. */
+    confirmStatus: string;
+  } | null;
+  /** The desk may cancel the visit here: PRM Core holds the schedule and the patient asked to cancel. */
+  canCancelVisit: boolean;
   recommendations: { id: string; doctor: string; body: string; createdAt: number }[];
 }
 
@@ -216,7 +225,21 @@ export async function loadCase(id: string): Promise<CaseDetail | null> {
     routingBasis: row.routingBasis,
     candidates: candidates.map((c) => ({ id: c.id, name: `${c.firstName} ${c.lastName}`.trim() })),
     fromAddress: row.contactId ? "" : row.fromAddress,
-    visit: visit ? { title: visit.title, startsAt: visit.startsAt, doctor: visit.doctor } : null,
+    visit: visit
+      ? {
+          title: visit.title,
+          startsAt: visit.startsAt,
+          doctor: visit.doctor,
+          systemStatus: visit.systemStatus,
+          confirmStatus: visit.confirmStatus,
+        }
+      : null,
+    canCancelVisit:
+      !!visit &&
+      visit.systemStatus === "booked" &&
+      visit.confirmStatus === "cancel" &&
+      row.status !== "closed" &&
+      (await (await import("../slots/engine.server")).activeScheduleProvider()).writes,
     recommendations: recs.map((r) => ({
       id: r.id,
       doctor: r.doctor,
@@ -266,6 +289,8 @@ export interface DoctorContactView {
   preferredChannel: "sms" | "email";
   smsEnabled: boolean;
   active: boolean;
+  /** Who takes this doctor's cases when they decline or do not answer in time. */
+  substituteId: string;
 }
 
 /**
@@ -293,6 +318,7 @@ export async function doctorContactList(): Promise<DoctorContactView[]> {
       preferredChannel: d?.preferredChannel ?? "sms",
       smsEnabled: d ? d.smsEnabled === 1 : true,
       active: d ? d.active === 1 : false,
+      substituteId: d?.substituteId ?? "",
     };
   });
 }

@@ -1238,6 +1238,9 @@ export const contactConsents = sqliteTable(
  * desk never reach it**, because they never pass through the website; only a
  * booking system provider (`src/lib/booking-system`) closes that gap.
  */
+export type VisitConfirmStatus =
+  "" | "asked" | "confirmed" | "change" | "cancel" | "late" | "failed";
+
 export const contactVisits = sqliteTable(
   "contact_visits",
   {
@@ -1319,6 +1322,18 @@ export const contactVisits = sqliteTable(
       .default("")
       .$type<"" | "earlier" | "same_day" | "done">(),
     consentAskedAt: integer("consent_asked_at"),
+    /**
+     * Visit confirmation (since 2.38.0, `visits/confirm.server.ts`). Silence is
+     * not a cancellation: a visit nobody confirmed stays booked. `asked` waits
+     * for an answer; `change` and `cancel` are requests the front desk acts on
+     * (the visit stays booked until the schedule says otherwise); `late` is a
+     * message for the desk; `failed` = the SMS did not go out, which is not
+     * the same as no answer.
+     */
+    confirmStatus: text("confirm_status").notNull().default("").$type<VisitConfirmStatus>(),
+    confirmAskedAt: integer("confirm_asked_at"),
+    confirmRepeatedAt: integer("confirm_repeated_at"),
+    confirmAnsweredAt: integer("confirm_answered_at"),
     /** Offers in a row the patient did not react to; any answer resets it. */
     offersWithoutResponse: integer("offers_without_response").notNull().default(0),
     /** The last offer made for this visit — at most one a day. */
@@ -2608,6 +2623,8 @@ export const doctorContacts = sqliteTable("doctor_contacts", {
   preferredChannel: text("preferred_channel").notNull().default("sms").$type<"sms" | "email">(),
   smsEnabled: integer("sms_enabled").notNull().default(1),
   active: integer("active").notNull().default(1),
+  /** Who takes the doctor's cases when they decline or do not answer in time (a doctor_contacts id). */
+  substituteId: text("substitute_id").notNull().default(""),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });

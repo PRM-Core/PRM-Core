@@ -551,3 +551,73 @@ test("off: nothing changes for the inbox and the automations", async () => {
     await engine.routeInbound({ channel: "sms", from: DOCTOR_PHONE, body: "1", at: NOW }),
   ).toBe("off");
 });
+
+describe("2.38.0 — substitutes and the emergency number", () => {
+  async function withSubstitute() {
+    const other = (await getDb().select().from(doctorContacts)).find(
+      (d) => d.doctorName === OTHER,
+    )!;
+    await engine.saveDoctorContact({
+      doctorName: DOCTOR,
+      phone: DOCTOR_PHONE,
+      email: "j.kowalski@example.invalid",
+      preferredChannel: "sms",
+      smsEnabled: true,
+      active: true,
+      substituteId: other.id,
+    });
+  }
+  async function medical(id: string) {
+    await patient(id);
+    await visit(id, NOW - 4 * DAY);
+    await message(id, "Czy po zabiegu kolana mogę wziąć prysznic i zmoczyć ranę?");
+    return (await caseOf(id))[0];
+  }
+
+  test("the doctor declines: the substitute gets the question, not the desk", async () => {
+    await withSubstitute();
+    const c = await medical("s1");
+    expect(c.status).toBe("doctor_offered");
+    await doctorSays("2", NOW + 5 * MIN);
+    const after = (await caseOf("s1"))[0];
+    expect(after.status).toBe("doctor_offered");
+    expect(after.doctorName).toBe(OTHER);
+    expect(sent.some((s) => s.to === OTHER_PHONE && s.body.startsWith(`Sprawa #${c.number}`))).toBe(
+      true,
+    );
+    const notes = (await messagesOf(c.id)).filter((m) => m.direction === "internal");
+    expect(notes.some((m) => m.body.includes("zastępcy"))).toBe(true);
+    // The substitute declines too: now the desk.
+    await doctorSays("2", NOW + 10 * MIN, OTHER_PHONE);
+    expect((await caseOf("s1"))[0].status).toBe("pending_approval");
+  });
+
+  test("the doctor is silent past the reminder: the substitute before the desk", async () => {
+    await withSubstitute();
+    const c = await medical("s2");
+    await engine.runCases(NOW + 4 * HOUR + MIN);
+    await engine.runCases(NOW + 5 * HOUR + 2 * MIN);
+    const after = (await caseOf("s2"))[0];
+    expect(after.status).toBe("doctor_offered");
+    expect(after.assigneeType).toBe("doctor");
+    expect(after.doctorName).toBe(OTHER);
+    expect(sent.some((s) => s.to === OTHER_PHONE && s.body.startsWith(`Sprawa #${c.number}`))).toBe(
+      true,
+    );
+  });
+
+  test("no substitute set: the desk, as before", async () => {
+    await medical("s3");
+    await doctorSays("2", NOW + 5 * MIN);
+    expect((await caseOf("s3"))[0].status).toBe("pending_approval");
+    expect(sent.some((s) => s.to === OTHER_PHONE)).toBe(false);
+  });
+
+  test("the emergency number follows the clinic's setting (911 for a US clinic)", async () => {
+    await engine.saveCaseSettings({ emergencyNumber: "911" });
+    await patient("s4");
+    await message("s4", "Od godziny bardzo boli mnie w klatce piersiowej i drętwieje ręka");
+    expect(sent[0].body).toContain("911");
+    expect(sent[0].body).not.toContain("112");
+  });
+});

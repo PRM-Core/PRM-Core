@@ -47,6 +47,12 @@ export interface CaseSettings {
   autoCloseHours: number;
   /** The longest answer the agent writes on its own, in characters. */
   maxAgentChars: number;
+  /**
+   * The emergency number an alarm answer names. Empty: by the installation's
+   * market — 112 in Poland (`PRM_LOCALE=pl`), 911 in the United States (`en`).
+   * A clinic elsewhere sets its own (999 in the UK, 000 in Australia…).
+   */
+  emergencyNumber: string;
 }
 
 export const DEFAULT_CASE_SETTINGS: CaseSettings = {
@@ -63,7 +69,16 @@ export const DEFAULT_CASE_SETTINGS: CaseSettings = {
   promiseHours: 2,
   autoCloseHours: 24,
   maxAgentChars: 320,
+  emergencyNumber: "",
 };
+
+/** The number the patient is told to call in an emergency. */
+export function emergencyNumberOf(
+  settings: Pick<CaseSettings, "emergencyNumber">,
+  locale: "pl" | "en",
+): string {
+  return settings.emergencyNumber || (locale === "pl" ? "112" : "911");
+}
 
 const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -106,5 +121,9 @@ export function normalizeCaseSettings(raw: unknown): CaseSettings {
     promiseHours: int(o.promiseHours, d.promiseHours, 1, 72),
     autoCloseHours: int(o.autoCloseHours, d.autoCloseHours, 1, 24 * 30),
     maxAgentChars: int(o.maxAgentChars, d.maxAgentChars, 70, 1000),
+    emergencyNumber:
+      typeof o.emergencyNumber === "string" && /^\d{2,6}$/.test(o.emergencyNumber.trim())
+        ? o.emergencyNumber.trim()
+        : "",
   };
 }

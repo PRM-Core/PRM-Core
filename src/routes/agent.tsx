@@ -73,6 +73,7 @@ import {
 import type { AgentListRow, ListKey } from "@/lib/agent/drafts.server";
 import type { PolicyReport } from "@/lib/agent/call-policy";
 import { ReleasedSlots } from "@/components/agent/ReleasedSlots";
+import { AgentSignalsCard } from "@/components/dashboard/AgentSignalsCard";
 import type { QueueCandidateView, QueueSlotView } from "@/lib/agent/queue.server";
 import { count } from "@/lib/plural";
 import { listReason } from "@/lib/agent/explain";
@@ -196,6 +197,9 @@ function AgentPage() {
           </p>
         </div>
       </div>
+
+      {/* The nightly signals, moved here from the dashboard in 2.38.0. */}
+      <AgentSignalsCard />
 
       <Tabs
         value={tab}

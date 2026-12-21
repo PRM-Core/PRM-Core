@@ -137,6 +137,41 @@ export const closeCaseFn = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** The desk cancels the visit a patient asked to cancel — where PRM Core holds the schedule. */
+export const cancelCaseVisit = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .inputValidator(ID)
+  .handler(async ({ data, context }) => {
+    const { cancelVisitFromCase } = await import("../cases/engine.server");
+    await cancelVisitFromCase(data.id, actorOf(context.user));
+    return { ok: true };
+  });
+
+export const getVisitConfirmSettings = createServerFn({ method: "GET" })
+  .middleware([allowReporter])
+  .handler(async () => {
+    const { getConfirmSettings } = await import("../visits/confirm.server");
+    return getConfirmSettings();
+  });
+
+export const saveVisitConfirmSettings = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .inputValidator(
+    z.object({
+      enabled: z.boolean(),
+      firstHours: z.number().int().min(2).max(336),
+      repeatHours: z.number().int().min(0).max(168),
+      skipIfBookedWithinHours: z.number().int().min(0).max(168),
+      sendHours: z.object({ from: z.string().max(5), to: z.string().max(5) }),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    if (context.user.role !== "admin")
+      throw new Error(t("Ustawienia potwierdzeń zmienia administrator."));
+    const { saveConfirmSettings } = await import("../visits/confirm.server");
+    return saveConfirmSettings(data);
+  });
+
 export const assignCaseToPatient = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .inputValidator(z.object({ id: z.string().min(1).max(80), contactId: z.string().min(1).max(80) }))
@@ -218,6 +253,7 @@ export const saveCaseSettingsFn = createServerFn({ method: "POST" })
         promiseHours: z.number().int().min(1).max(72),
         autoCloseHours: z.number().int().min(1).max(720),
         maxAgentChars: z.number().int().min(70).max(1000),
+        emergencyNumber: z.string().regex(/^(\d{2,6})?$/),
       })
       .partial(),
   )
@@ -238,6 +274,7 @@ export const saveDoctorContactFn = createServerFn({ method: "POST" })
       preferredChannel: z.enum(["sms", "email"]),
       smsEnabled: z.boolean(),
       active: z.boolean(),
+      substituteId: z.string().max(80).optional(),
     }),
   )
   .handler(async ({ data, context }) => {
