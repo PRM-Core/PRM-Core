@@ -153,8 +153,8 @@ export function AppSidebar() {
         <SidebarMenu>
           {items
             .filter((item) => !(podglad && item.edycja))
-            // Cases appear once they are turned on — until then the inbox is the place.
-            .filter((item) => item.url !== "/cases" || cases.enabled)
+            // Cases are always listed, also while turned off: the switch for them and
+            // for visit confirmation lives on that page, and the dashboard points there.
             .map((item) => (
               <SidebarMenuItem key={item.title}>
                 <SidebarMenuButton asChild isActive={isActive(item.url)} tooltip={item.title}>

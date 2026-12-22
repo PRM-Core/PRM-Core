@@ -1,11 +1,11 @@
 {
   "latest": {
-    "version": "2.38.0",
-    "date": "2026-12-21",
-    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.38.0",
+    "version": "2.38.1",
+    "date": "2026-12-22",
+    "url": "https://github.com/PRM-Core/PRM-Core/releases/tag/v2.38.1",
     "notes": {
-      "en": "A new dashboard: visit confirmations and their effectiveness, the slot queue now, patients' questions for doctors, what the agent answered alone, patients, today and tomorrow, and what is overdue. Visit confirmation by SMS (reply 1/2/3; no reply never cancels a visit), a substitute for each doctor in cases, the emergency number by market (911 in the US, 112 in Poland). Engage now sits right under the dashboard; Care left the menu.",
-      "pl": "Nowy pulpit: potwierdzenia wizyt i ich skuteczność, kolejka terminów teraz, pytania pacjentów do lekarzy, odpowiedzi agenta bez udziału człowieka, pacjenci, dziś i jutro oraz sprawy po terminie. Potwierdzanie wizyt SMS-em (odpowiedź 1/2/3; brak odpowiedzi nie odwołuje wizyty), zastępca lekarza w sprawach, numer alarmowy według rynku (112 w Polsce, 911 w USA). Engage zaraz pod pulpitem, grupa Care zniknęła z menu."
+      "en": "The contacts' activity chart and the recent events are back on the dashboard, under the confirmation, queue and questions cards. Cases are always in the menu, also while turned off: that page turns cases and visit confirmation on.",
+      "pl": "Wykres aktywności pacjentów i ostatnie zdarzenia wróciły na pulpit, pod karty potwierdzeń, kolejki i pytań. Sprawy są zawsze w menu, także gdy są wyłączone — na tej stronie włącza się sprawy i potwierdzanie wizyt."
     }
   },
   "messages": []

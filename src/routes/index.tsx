@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
   Bot,
@@ -13,7 +14,9 @@ import {
   Users,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getOverview } from "@/lib/api/dashboard.functions";
+import { Button } from "@/components/ui/button";
+import { PatientActivityCard } from "@/components/dashboard/PatientActivityCard";
+import { getDashboard, getOverview, type DashboardData } from "@/lib/api/dashboard.functions";
 import type { Overview } from "@/lib/dashboard/overview.server";
 import type { CaseCategory } from "@/lib/db/schema";
 import { intlLocale, t } from "@/lib/i18n";
@@ -33,8 +36,9 @@ export const Route = createFileRoute("/")({
 });
 
 /**
- * The dashboard answers five questions and shows what has to be done now.
- * Campaigns, sends and contacts' activity are in Reports → Marketing; the
+ * The dashboard answers five questions and shows what has to be done now,
+ * then the contacts' activity chart and the recent events. Campaigns and
+ * sends are in Reports → Marketing; the
  * agent's nightly signals are on the PRM_Agent page. One colour for the
  * tiles, a second only where something needs a person.
  */
@@ -47,15 +51,20 @@ const num = (v: number) => v.toLocaleString(intlLocale());
 function Dashboard() {
   const [data, setData] = useState<Overview | null>(null);
   const [failed, setFailed] = useState(false);
+  const [activity, setActivity] = useState<DashboardData | null>(null);
 
   useEffect(() => {
-    const load = () =>
+    const load = () => {
       getOverview()
         .then((d) => {
           setData(d);
           setFailed(false);
         })
         .catch(() => setFailed(true));
+      getDashboard()
+        .then(setActivity)
+        .catch(() => undefined);
+    };
     void load();
     const timer = setInterval(load, REFRESH_MS);
     return () => clearInterval(timer);
@@ -100,8 +109,14 @@ function Dashboard() {
             <QueueCard d={data} />
             <QuestionsCard d={data} />
           </div>
+          {/* Not in a grid: the chart card's own lg:col-span-2 then does nothing
+              and the chart takes the full width. */}
+          <div>
+            <PatientActivityCard statusTotals={activity?.statusTotals ?? null} />
+          </div>
+          <RecentEventsCard data={activity} />
           <p className="text-xs text-muted-foreground">
-            {t("Kampanie, wysyłki i aktywność kontaktów:")}{" "}
+            {t("Kampanie i wysyłki:")}{" "}
             <Link to="/reports" className="underline hover:text-foreground">
               {t("Raporty → Marketing")}
             </Link>
@@ -114,6 +129,52 @@ function Dashboard() {
         </>
       )}
     </div>
+  );
+}
+
+function RecentEventsCard({ data }: { data: DashboardData | null }) {
+  return (
+    <Card className="border-border/60 shadow-[var(--shadow-card)]">
+      <CardHeader className="flex flex-row items-center justify-between">
+        <CardTitle className="text-base">{t("Ostatnie zdarzenia")}</CardTitle>
+        <Button variant="ghost" size="sm" className="text-xs" asChild>
+          <Link to="/automation" search={{ tab: "engine" }}>
+            {t("Zobacz dziennik")}
+          </Link>
+        </Button>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {!data ? (
+          <div className="flex justify-center py-6">
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : data.events.length === 0 ? (
+          <p className="text-sm text-muted-foreground py-4">
+            {t(
+              "Nic się jeszcze nie wydarzyło. Zdarzenia pojawią się tu, gdy silnik wykona krok albo pacjent napisze.",
+            )}
+          </p>
+        ) : (
+          data.events.map((r) => (
+            <div
+              key={r.id}
+              className="flex items-center gap-3 rounded-lg p-2 -mx-2 hover:bg-muted/60 transition-colors"
+            >
+              <div className="h-9 w-9 shrink-0 rounded-full bg-primary-soft flex items-center justify-center text-primary">
+                <Activity className="h-4 w-4" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm truncate">
+                  <span className="font-medium">{r.who}</span>{" "}
+                  <span className="text-muted-foreground">{r.what}</span>
+                </p>
+              </div>
+              <span className="text-xs text-muted-foreground whitespace-nowrap">{r.when}</span>
+            </div>
+          ))
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

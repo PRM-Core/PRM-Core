@@ -7,7 +7,7 @@ export const dashboard: Record<string, string> = {
     "figures from the last {n} days unless stated otherwise",
   "Nie udało się wczytać pulpitu. Spróbuj odświeżyć stronę.":
     "The dashboard could not be loaded. Try refreshing the page.",
-  "Kampanie, wysyłki i aktywność kontaktów:": "Campaigns, sends and contact activity:",
+  "Kampanie i wysyłki:": "Campaigns and sends:",
   "Raporty → Marketing": "Reports → Marketing",
   "sygnały i listy agenta:": "the agent's signals and lists:",
   Pacjenci: "Patients",

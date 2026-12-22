@@ -8,6 +8,17 @@ kontaktów, ich historii ani automatyzacji. Migracje są wyłącznie dodające, 
 które usuwają kolumnę, najpierw przenoszą z niej dane. Wydanie, które
 wymagałoby wyczyszczenia bazy, dostaje numer główny i osobną instrukcję.
 
+## [2.38.1] — Wykres aktywności i ostatnie zdarzenia z powrotem na pulpicie
+
+- **Pulpit:** pod kartami potwierdzeń, kolejki i pytań wraca wykres
+  „Aktywność pacjentów” (zakres, filtr kontaktów, tydzień do tygodnia) oraz
+  „Ostatnie zdarzenia” z linkiem do dziennika silnika. Wykres jest też
+  nadal w Raporty → Marketing.
+- **Menu:** „Sprawy” są zawsze widoczne, także gdy moduł jest wyłączony —
+  na tej stronie włącza się sprawy i potwierdzanie wizyt, a pulpit tam
+  odsyła. Wcześniej pozycja pojawiała się dopiero po włączeniu, więc
+  w nowej instalacji nie dało się do niej dojść z menu.
+
 ## [2.38.0] — Nowy pulpit, potwierdzanie wizyt i zastępca lekarza
 
 - **Nowy pulpit** odpowiada na pięć pytań kierownika placówki, liczonych
